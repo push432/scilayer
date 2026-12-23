@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:rdkit="http://www.rdkit.org/xml" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" xml:space="preserve" width="760px" height="560px" viewBox="0 0 760 560">
+<!-- END OF HEADER -->
+<path d="M 60.9,187.5 L 60.8,371.6" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 88.6,203.4 L 88.4,355.7" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 60.8,371.6 L 220.2,463.8" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 220.2,463.8 L 379.7,371.9" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 220.2,431.9 L 352.1,355.9" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 379.7,371.9 L 539.1,464.0" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 539.1,464.0 L 698.7,372.1" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 539.1,432.2 L 671.0,356.2" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 698.7,372.1 L 698.8,188.0" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 698.8,188.0 L 539.4,95.8" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 671.2,203.9 L 539.4,127.7" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 539.4,95.8 L 379.9,187.7" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 379.9,187.7 L 220.5,95.6" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 352.2,203.7 L 220.5,127.4" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 220.5,95.6 L 60.9,187.5" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 379.9,187.7 L 379.7,371.9" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 60.9,196.7 L 60.9,187.5 L 68.9,182.9" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 60.8,362.4 L 60.8,371.6 L 68.8,376.2" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 212.2,459.2 L 220.2,463.8 L 228.2,459.2" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 531.1,459.4 L 539.1,464.0 L 547.1,459.5" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 690.7,376.7 L 698.7,372.1 L 698.7,362.9" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 698.8,197.2 L 698.8,188.0 L 690.8,183.4" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 547.4,100.4 L 539.4,95.8 L 531.4,100.4" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 228.5,100.2 L 220.5,95.6 L 212.5,100.1" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+</svg>

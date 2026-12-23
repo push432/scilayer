@@ -17,6 +17,7 @@ LayerKind = Literal[
     "callout_leader",
     "text_label",
     "render_3d",
+    "molecule",
 ]
 
 GeneratorType = Literal[
@@ -28,7 +29,12 @@ GeneratorType = Literal[
     "manual",
     "native_text",
     "pymol",
+    "rdkit",
+    "ase",
+    "asset_lib",
 ]
+
+TextRole = Literal["title", "panel_header", "heading", "body", "caption", "micro"]
 
 LayerStatus = Literal["pending", "generated", "cleaned", "approved", "failed"]
 
@@ -117,6 +123,7 @@ class TextStyle(BaseModel):
     bg_pill_hex: Optional[str] = None
     bg_pill_opacity: float = Field(default=0.90, ge=0.0, le=1.0)
     border_hex: Optional[str] = None
+    role: Optional[TextRole] = None
 
     @field_validator("color_hex")
     @classmethod
@@ -232,6 +239,56 @@ class JournalProfile(BaseModel):
     researched: bool = False
 
 
+class MoleculeSpec(BaseModel):
+    """RDKit scientifically accurate 2D/3D small-molecule specification."""
+
+    smiles: Optional[str] = None
+    name: Optional[str] = None
+    dim: Literal["2d", "3d"] = "2d"
+    preserve_cpk: bool = True
+    bond_line_width: float = Field(default=2.6, gt=0.5, le=10.0)
+
+
+class AssetRef(BaseModel):
+    """Provenance & license metadata for open-source library assets (CREDITS.md)."""
+
+    asset_id: Optional[str] = None
+    source: str
+    license: str = "CC0"
+    attribution: str = ""
+    source_url: str = ""
+
+
+class SoulTarget(BaseModel):
+    """High-impact scientific invariant that must survive every polish pass."""
+
+    id: str = Field(min_length=1)
+    claim: str = Field(min_length=1)
+    layer_ids: list[str] = Field(default_factory=list)
+    must_preserve: list[str] = Field(default_factory=list)
+    verification_note: str = ""
+
+
+class ScientificAuditFlag(BaseModel):
+    """Factual inaccuracy or ambiguity spotted in the input prompt/image."""
+
+    id: str = Field(min_length=1)
+    severity: Literal["error", "warning", "ambiguity"] = "warning"
+    description: str = Field(min_length=1)
+    proposed_correction: str = ""
+    status: Literal["open", "corrected", "kept_as_hypothesis", "overridden"] = "open"
+
+
+class ScientificContract(BaseModel):
+    """Domain-agnostic scientific storytelling, integrity & accessibility contract."""
+
+    story_flow: str = ""
+    reading_path: Literal["left_to_right", "top_to_bottom", "radial", "dual_panel_compare", "cycle"] = "left_to_right"
+    soul_targets: list[SoulTarget] = Field(default_factory=list)
+    audit_flags: list[ScientificAuditFlag] = Field(default_factory=list)
+    redundant_encoding_verified: bool = False
+
+
 class LayerSpec(BaseModel):
     """Single layer specification in the ordered illustration stack."""
 
@@ -257,15 +314,29 @@ class LayerSpec(BaseModel):
     # Native PPTX geometric shape properties (vector_shape)
     shape_type: Optional[ShapeType] = None
     shape_fill_hex: Optional[str] = None
+    shape_gradient_end_hex: Optional[str] = None
+    shape_gradient_angle: float = 90.0
     shape_stroke_hex: Optional[str] = None
     shape_stroke_pt: float = Field(default=1.5, ge=0.0, le=20.0)
     shape_radius: float = Field(default=0.15, ge=0.0, le=0.5)
+
+    # Visual depth (soft drop shadow in compositor & OOXML PPTX)
+    shadow: bool = False
+    shadow_opacity: float = Field(default=0.22, ge=0.0, le=1.0)
+    shadow_blur_pt: float = Field(default=6.0, ge=0.0, le=30.0)
+    shadow_offset_pt: float = Field(default=2.5, ge=0.0, le=20.0)
 
     # Reusable unit stamp-and-group spec (unit_group)
     unit_spec: Optional[UnitGroupSpec] = None
 
     # Local PyMOL 3D render spec (render_3d)
     render_3d: Optional[Render3DSpec] = None
+
+    # RDKit molecule spec (molecule)
+    molecule: Optional[MoleculeSpec] = None
+
+    # Open-source asset provenance / licensing
+    asset_ref: Optional[AssetRef] = None
 
     # Leader line coordinates (normalized 0.0-1.0)
     leader_from: Optional[tuple[float, float]] = None
@@ -287,7 +358,7 @@ class LayerSpec(BaseModel):
     def validate_leader_color(cls, v: str) -> str:
         return _check_hex(v)
 
-    @field_validator("chroma_hex", "shape_fill_hex", "shape_stroke_hex")
+    @field_validator("chroma_hex", "shape_fill_hex", "shape_gradient_end_hex", "shape_stroke_hex")
     @classmethod
     def validate_optional_hex(cls, v: Optional[str]) -> Optional[str]:
         return _check_hex(v) if v is not None else None
@@ -314,6 +385,8 @@ class LayerSpec(BaseModel):
             raise ValueError(f"Layer '{self.id}' (vector_shape) requires 'shape_type'.")
         if self.kind == "unit_group" and self.unit_spec is None:
             raise ValueError(f"Layer '{self.id}' (unit_group) requires 'unit_spec'.")
+        if self.kind == "molecule" and self.molecule is None:
+            raise ValueError(f"Layer '{self.id}' (molecule) requires 'molecule'.")
         return self
 
 
@@ -340,6 +413,8 @@ class StyleGuide(BaseModel):
     lighting: str = "soft uniform top-left directional lighting"
     default_font: str = "Arial"
     bg_color_hex: str = "#FFFFFF"
+    visual_mode: Literal["high_contrast_abstract", "flat_print"] = "high_contrast_abstract"
+    neutral_palette_hex: list[str] = Field(default_factory=list)
 
     @field_validator("stroke_color_hex", "bg_color_hex")
     @classmethod
@@ -365,6 +440,7 @@ class IllustrationManifest(BaseModel):
     source_prompt: Optional[str] = None
     source_image: Optional[str] = None
     journal_profile: Optional[JournalProfile] = None
+    scientific_contract: Optional[ScientificContract] = None
     style: StyleGuide = Field(default_factory=StyleGuide)
     layers: list[LayerSpec] = Field(default_factory=list)
 

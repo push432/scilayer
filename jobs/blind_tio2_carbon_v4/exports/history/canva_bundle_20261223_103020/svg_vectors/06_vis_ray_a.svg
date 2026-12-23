@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 280 210">
+  <defs>
+    <linearGradient id="sunIn" x1="90%" y1="5%" x2="28%" y2="85%">
+      <stop offset="0%" stop-color="#FDE047" stop-opacity="0.16"/>
+      <stop offset="45%" stop-color="#FBBF24" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="sunOut" x1="26%" y1="88%" x2="10%" y2="20%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.78"/>
+      <stop offset="65%" stop-color="#FBBF24" stop-opacity="0.62"/>
+      <stop offset="100%" stop-color="#E69F00" stop-opacity="0.95"/>
+    </linearGradient>
+  </defs>
+  <!-- Incoming luminous wide golden sunlight cone -->
+  <polygon points="274,10 184,2 56,174 128,192" fill="url(#sunIn)"/>
+  <!-- Soft bright core streak -->
+  <polygon points="242,8 214,6 82,178 106,184" fill="#FEF08A" fill-opacity="0.45"/>
+  <!-- Reflected upward beam with crisp glow arrowhead -->
+  <polygon points="62,182 28,58 6,66 44,190" fill="url(#sunOut)"/>
+  <polygon points="14,32 -2,72 44,58" fill="#E69F00" fill-opacity="0.95"/>
+</svg>

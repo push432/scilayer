@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 280 210">
+  <!-- Wide warm golden visible light beam reflected off Panel A bare TiO2 -->
+  <polygon points="255,14 198,4 42,162 118,186" fill="#FBBF24" fill-opacity="0.52"/>
+  <polygon points="52,168 24,52 6,60 40,180" fill="#F59E0B" fill-opacity="0.62"/>
+  <polygon points="14,34 0,68 38,56" fill="#F59E0B" fill-opacity="0.88"/>
+</svg>

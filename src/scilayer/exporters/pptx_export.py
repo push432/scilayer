@@ -135,15 +135,31 @@ def _set_arrow_ends(shape_el, arrow_mode: str, dashed: bool) -> None:
         etree.SubElement(ln, f"{{{_A_NS}}}tailEnd", type="triangle", w="med", len="med")
 
 
-def _add_bezier_curve(slide, layer: LayerSpec, sw: float, sh: float) -> tuple[object, float]:
-    """Create a quadratic Bezier path via OOXML freeform builder, returning (shape, end_angle_rad)."""
+def _add_arrowhead_poly(slide, tip_x_in: float, tip_y_in: float, ang_rad: float, color_hex: str, width_pt: float, opacity: float, name: str) -> None:
+    """Emit an explicit filled triangle arrowhead polygon so Canva preserves curved-arrow heads."""
+    head_len = max(0.14, width_pt * 0.062)
+    half_ang = math.radians(27.0)
+    p1 = (tip_x_in - head_len * math.cos(ang_rad - half_ang), tip_y_in - head_len * math.sin(ang_rad - half_ang))
+    p2 = (tip_x_in - head_len * math.cos(ang_rad + half_ang), tip_y_in - head_len * math.sin(ang_rad + half_ang))
+    fb = slide.shapes.build_freeform(Inches(tip_x_in), Inches(tip_y_in))
+    fb.add_line_segments([(Inches(p1[0]), Inches(p1[1])), (Inches(p2[0]), Inches(p2[1]))], close=True)
+    tri = fb.convert_to_shape()
+    tri.name = name
+    tri.fill.solid()
+    tri.fill.fore_color.rgb = _rgb(color_hex)
+    tri.line.fill.background()
+    _apply_solidfill_alpha(tri._element, opacity)
+
+
+def _add_bezier_curve(slide, layer: LayerSpec, sw: float, sh: float) -> tuple[object, float, float]:
+    """Create a quadratic Bezier path via OOXML freeform builder, returning (shape, start_ang, end_ang)."""
     assert layer.leader_from is not None and layer.leader_to is not None
     p0 = (layer.leader_from[0] * sw, layer.leader_from[1] * sh)
     p2 = (layer.leader_to[0] * sw, layer.leader_to[1] * sh)
     ctrl_norm = layer.leader_control or default_curve_control(layer.leader_from, layer.leader_to)
     ctrl = (ctrl_norm[0] * sw, ctrl_norm[1] * sh)
 
-    steps = 16
+    steps = 18
     pts = []
     for i in range(steps + 1):
         t = i / steps
@@ -152,17 +168,28 @@ def _add_bezier_curve(slide, layer: LayerSpec, sw: float, sh: float) -> tuple[ob
         y = u * u * p0[1] + 2 * u * t * ctrl[1] + t * t * p2[1]
         pts.append((x, y))
 
-    fb = slide.shapes.build_freeform(Inches(pts[0][0]), Inches(pts[0][1]))
-    fb.add_line_segments([(Inches(x), Inches(y)) for x, y in pts[1:]], close=False)
+    start_ang = math.atan2(pts[0][1] - pts[1][1], pts[0][0] - pts[1][0])
+    end_ang = math.atan2(pts[-1][1] - pts[-2][1], pts[-1][0] - pts[-2][0])
+
+    # Trim tip slightly back when emitting an explicit triangle arrowhead so shaft doesn't poke past point
+    draw_pts = list(pts)
+    head_len = max(0.14, layer.leader_width_pt * 0.062)
+    if layer.leader_arrow in ("end", "both"):
+        draw_pts[-1] = (pts[-1][0] - 0.55 * head_len * math.cos(end_ang), pts[-1][1] - 0.55 * head_len * math.sin(end_ang))
+    if layer.leader_arrow in ("start", "both"):
+        draw_pts[0] = (pts[0][0] - 0.55 * head_len * math.cos(start_ang), pts[0][1] - 0.55 * head_len * math.sin(start_ang))
+
+    fb = slide.shapes.build_freeform(Inches(draw_pts[0][0]), Inches(draw_pts[0][1]))
+    fb.add_line_segments([(Inches(x), Inches(y)) for x, y in draw_pts[1:]], close=False)
     shape = fb.convert_to_shape()
     shape.name = layer.id
     shape.fill.background()
     shape.line.color.rgb = _rgb(layer.leader_color_hex)
     shape.line.width = Pt(layer.leader_width_pt)
-    _set_arrow_ends(shape._element, layer.leader_arrow, layer.leader_dashed)
+    # Dashed flag kept on shaft; arrowheads emitted explicitly below so Canva never drops them!
+    _set_arrow_ends(shape._element, "none", layer.leader_dashed)
     _apply_solidfill_alpha(shape._element, layer.opacity)
-    end_ang = math.atan2(pts[-1][1] - pts[-2][1], pts[-1][0] - pts[-2][0])
-    return shape, end_ang
+    return shape, start_ang, end_ang
 
 
 def _add_leader_layer(slide, layer: LayerSpec, sw: float, sh: float) -> int:
@@ -173,8 +200,14 @@ def _add_leader_layer(slide, layer: LayerSpec, sw: float, sh: float) -> int:
     x2_in, y2_in = layer.leader_to[0] * sw, layer.leader_to[1] * sh
 
     if layer.leader_style == "curve":
-        _, end_ang = _add_bezier_curve(slide, layer, sw, sh)
+        _, start_ang, end_ang = _add_bezier_curve(slide, layer, sw, sh)
         added += 1
+        if layer.leader_arrow in ("end", "both"):
+            _add_arrowhead_poly(slide, x2_in, y2_in, end_ang, layer.leader_color_hex, layer.leader_width_pt, layer.opacity, f"{layer.id}_head_end")
+            added += 1
+        if layer.leader_arrow in ("start", "both"):
+            _add_arrowhead_poly(slide, x1_in, y1_in, start_ang, layer.leader_color_hex, layer.leader_width_pt, layer.opacity, f"{layer.id}_head_start")
+            added += 1
     else:
         ctype = MSO_CONNECTOR.ELBOW if layer.leader_style == "elbow" else MSO_CONNECTOR.STRAIGHT
         conn = slide.shapes.add_connector(ctype, Inches(x1_in), Inches(y1_in), Inches(x2_in), Inches(y2_in))
@@ -208,6 +241,53 @@ def _add_leader_layer(slide, layer: LayerSpec, sw: float, sh: float) -> int:
     return added
 
 
+def _apply_outer_shadow(shape_el, layer: LayerSpec) -> None:
+    """Attach OOXML <a:outerShdw> drop shadow for crisp depth in Canva & PowerPoint."""
+    if not layer.shadow:
+        return
+    sp_pr = shape_el.find(f".//{{{_A_NS}}}xfrm")
+    parent = sp_pr.getparent() if sp_pr is not None else shape_el
+    eff = parent.find(f"{{{_A_NS}}}effectLst")
+    if eff is None:
+        eff = etree.SubElement(parent, f"{{{_A_NS}}}effectLst")
+    blur_emu = str(int(round(layer.shadow_blur_pt * 12700)))
+    dist_emu = str(int(round(layer.shadow_offset_pt * 12700)))
+    alpha_val = str(int(round(max(0.0, min(1.0, layer.shadow_opacity)) * 100000)))
+    shdw = etree.SubElement(
+        eff,
+        f"{{{_A_NS}}}outerShdw",
+        blurRad=blur_emu,
+        dist=dist_emu,
+        dir="2700000",
+        algn="tl",
+        rotWithShape="0",
+    )
+    clr = etree.SubElement(shdw, f"{{{_A_NS}}}srgbClr", val="0F172A")
+    etree.SubElement(clr, f"{{{_A_NS}}}alpha", val=alpha_val)
+
+
+def _apply_linear_gradient(shape_el, c1_hex: str, c2_hex: str, angle_deg: float, opacity: float) -> None:
+    """Replace solidFill with OOXML <a:gradFill> linear gradient inside spPr."""
+    xfrm = shape_el.find(f".//{{{_A_NS}}}xfrm")
+    sp_pr = xfrm.getparent() if xfrm is not None else None
+    if sp_pr is None:
+        return
+    for old_tag in ("solidFill", "noFill", "gradFill"):
+        old = sp_pr.find(f"{{{_A_NS}}}{old_tag}")
+        if old is not None:
+            sp_pr.remove(old)
+    grad = etree.SubElement(sp_pr, f"{{{_A_NS}}}gradFill", flip="none", rotWithShape="1")
+    gs_lst = etree.SubElement(grad, f"{{{_A_NS}}}gsLst")
+    alpha_val = str(int(round(max(0.0, min(1.0, opacity)) * 100000)))
+    for pos, hx in (("0", c1_hex), ("100000", c2_hex)):
+        gs = etree.SubElement(gs_lst, f"{{{_A_NS}}}gs", pos=pos)
+        clr = etree.SubElement(gs, f"{{{_A_NS}}}srgbClr", val=hx.lstrip("#").upper())
+        if opacity < 0.999:
+            etree.SubElement(clr, f"{{{_A_NS}}}alpha", val=alpha_val)
+    ang_xml = str(int(round((angle_deg % 360.0) * 60000)))
+    etree.SubElement(grad, f"{{{_A_NS}}}lin", ang=ang_xml, scaled="1")
+
+
 def _add_vector_shape(slide, layer: LayerSpec, sw: float, sh: float) -> int:
     shape_enum = _SHAPE_MAP.get(layer.shape_type or "rect", MSO_SHAPE.RECTANGLE)
     shape = slide.shapes.add_shape(
@@ -218,9 +298,18 @@ def _add_vector_shape(slide, layer: LayerSpec, sw: float, sh: float) -> int:
         Inches(layer.bbox.h * sh),
     )
     shape.name = layer.id
-    if layer.shape_fill_hex:
+    if layer.shape_fill_hex and layer.shape_gradient_end_hex:
+        _apply_linear_gradient(
+            shape._element,
+            layer.shape_fill_hex,
+            layer.shape_gradient_end_hex,
+            layer.shape_gradient_angle,
+            layer.opacity,
+        )
+    elif layer.shape_fill_hex:
         shape.fill.solid()
         shape.fill.fore_color.rgb = _rgb(layer.shape_fill_hex)
+        _apply_solidfill_alpha(shape._element, layer.opacity)
     else:
         shape.fill.background()
     if layer.shape_stroke_hex and layer.shape_stroke_pt > 0:
@@ -230,7 +319,7 @@ def _add_vector_shape(slide, layer: LayerSpec, sw: float, sh: float) -> int:
         shape.line.fill.background()
     if layer.shape_type == "rounded_rect" and shape.adjustments:
         shape.adjustments[0] = layer.shape_radius
-    _apply_solidfill_alpha(shape._element, layer.opacity)
+    _apply_outer_shadow(shape._element, layer)
     return 1
 
 
@@ -425,6 +514,7 @@ def export_pptx(
             )
         pic.name = layer.id
         _apply_picture_alpha(pic, layer.opacity)
+        _apply_outer_shadow(pic._element, layer)
         if embed_svg and layer.svg_path:
             svg_file = resolve_job_path(job_dir, layer.svg_path)
             if svg_file.is_file():

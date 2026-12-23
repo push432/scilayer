@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 220 180">
+  <defs>
+    <linearGradient id="uvGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.10"/>
+      <stop offset="35%" stop-color="#7C3AED" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#5B21B6" stop-opacity="0.98"/>
+    </linearGradient>
+    <linearGradient id="uvRibbon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.02"/>
+      <stop offset="60%" stop-color="#8B5CF6" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0.34"/>
+    </linearGradient>
+  </defs>
+  <!-- Soft translucent volumetric violet glow behind parallel UV rays -->
+  <polygon points="10,42 86,2 216,112 170,166" fill="url(#uvRibbon)"/>
+  <!-- Three sleek parallel luminous UV shafts -->
+  <line x1="18" y1="36" x2="168" y2="150" stroke="url(#uvGlow)" stroke-width="5.2" stroke-linecap="round"/>
+  <line x1="46" y1="20" x2="188" y2="130" stroke="url(#uvGlow)" stroke-width="5.2" stroke-linecap="round"/>
+  <line x1="74" y1="6" x2="206" y2="110" stroke="url(#uvGlow)" stroke-width="5.2" stroke-linecap="round"/>
+  <!-- Sleek tapered arrowheads -->
+  <polygon points="182,160 156,154 170,136" fill="#5B21B6" fill-opacity="0.96"/>
+  <polygon points="202,140 176,134 190,116" fill="#5B21B6" fill-opacity="0.96"/>
+  <polygon points="219,120 194,114 208,96" fill="#5B21B6" fill-opacity="0.96"/>
+</svg>

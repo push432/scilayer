@@ -92,7 +92,7 @@ def test_pptx_and_bundle_v2_features(tmp_path):
     info = export_pptx(manifest, tmp_path, out_pptx, embed_svg=True)
     assert out_pptx.is_file()
     assert info["embedded_svgs"] == 1
-    assert info["element_count"] == 7  # bg_box + cell + curve + elbow + inhibit_cap + pill + textbox
+    assert info["element_count"] == 8  # bg_box + cell + curve + head_end + elbow + inhibit_cap + pill + textbox
 
     prs = Presentation(str(out_pptx))
     names = [s.name for s in prs.slides[0].shapes]

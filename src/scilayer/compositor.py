@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 from scilayer.job import resolve_job_path
 from scilayer.rich_text import TextSpan, parse_rich_text
@@ -172,8 +172,8 @@ def _draw_leader_layer(canvas: Image.Image, layer: LayerSpec, cw: int, ch: int, 
 
     end_ang = math.atan2(pts[-1][1] - pts[-2][1], pts[-1][0] - pts[-2][0])
     start_ang = math.atan2(pts[0][1] - pts[1][1], pts[0][0] - pts[1][0])
-    head_len = max(10.0, lw * 4.5)
-    head_ang = math.radians(26)
+    head_len = max(13.0, lw * 4.8)
+    head_ang = math.radians(27)
 
     def _triangle(tx: float, ty: float, ang: float) -> None:
         lx = tx - head_len * math.cos(ang - head_ang)
@@ -202,6 +202,39 @@ def _draw_leader_layer(canvas: Image.Image, layer: LayerSpec, cw: int, ch: int, 
     canvas.alpha_composite(overlay)
 
 
+def _apply_shadow_overlay(canvas: Image.Image, overlay: Image.Image, layer: LayerSpec, dpi_scale: float) -> None:
+    """Composite a soft Gaussian drop shadow beneath overlay when layer.shadow=True."""
+    if not layer.shadow:
+        canvas.alpha_composite(overlay)
+        return
+    offset_px = max(1, int(round(layer.shadow_offset_pt * dpi_scale / 72.0)))
+    blur_px = max(1.0, layer.shadow_blur_pt * dpi_scale / 72.0)
+    alpha = overlay.split()[3].point(lambda p: int(round(p * layer.shadow_opacity)))
+    shadow = Image.new("RGBA", overlay.size, (15, 23, 42, 0))
+    shadow.putalpha(alpha)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(radius=blur_px))
+    shifted = Image.new("RGBA", overlay.size, (0, 0, 0, 0))
+    shifted.paste(shadow, (offset_px, offset_px))
+    canvas.alpha_composite(shifted)
+    canvas.alpha_composite(overlay)
+
+
+def _make_linear_gradient(bw: int, bh: int, c1: tuple[int, int, int, int], c2: tuple[int, int, int, int], angle_deg: float = 90.0) -> Image.Image:
+    """Fast NumPy linear gradient RGBA image matching angle_deg."""
+    import numpy as np
+
+    ys, xs = np.mgrid[0:bh, 0:bw].astype(np.float32)
+    rad = math.radians(angle_deg)
+    dx, dy = math.cos(rad), math.sin(rad)
+    proj = (xs / max(1, bw - 1) - 0.5) * dx + (ys / max(1, bh - 1) - 0.5) * dy
+    pmin, pmax = float(proj.min()), float(proj.max())
+    t = (proj - pmin) / max(1e-5, pmax - pmin)
+    a1 = np.array(c1, dtype=np.float32)
+    a2 = np.array(c2, dtype=np.float32)
+    rgba = a1[None, None, :] * (1.0 - t[:, :, None]) + a2[None, None, :] * t[:, :, None]
+    return Image.fromarray(np.clip(rgba, 0, 255).astype(np.uint8), mode="RGBA")
+
+
 def _draw_vector_shape(canvas: Image.Image, layer: LayerSpec, cw: int, ch: int, dpi_scale: float) -> None:
     left, top, bw, bh = layer.bbox.to_px(cw, ch)
     right, bottom = left + bw, top + bh
@@ -213,26 +246,50 @@ def _draw_vector_shape(canvas: Image.Image, layer: LayerSpec, cw: int, ch: int, 
     sw = max(1, int(round(layer.shape_stroke_pt * dpi_scale / 72.0))) if outline else 0
 
     st = layer.shape_type or "rect"
-    if st == "rect":
-        draw.rectangle([left, top, right, bottom], fill=fill, outline=outline, width=sw)
-    elif st == "rounded_rect":
-        rad = int(round(min(bw, bh) * layer.shape_radius))
-        draw.rounded_rectangle([left, top, right, bottom], radius=rad, fill=fill, outline=outline, width=sw)
-    elif st == "ellipse":
-        draw.ellipse([left, top, right, bottom], fill=fill, outline=outline, width=sw)
-    elif st == "diamond":
-        mx, my = (left + right) / 2.0, (top + bottom) / 2.0
-        draw.polygon([(mx, top), (right, my), (mx, bottom), (left, my)], fill=fill, outline=outline, width=sw)
-    elif st == "hexagon":
-        dx = bw * 0.22
-        my = (top + bottom) / 2.0
-        draw.polygon(
-            [(left + dx, top), (right - dx, top), (right, my), (right - dx, bottom), (left + dx, bottom), (left, my)],
-            fill=fill,
-            outline=outline,
-            width=sw,
+    use_grad = bool(layer.shape_fill_hex and layer.shape_gradient_end_hex)
+    mask_fill = (255, 255, 255, 255) if use_grad else fill
+
+    def _paint(target_draw: ImageDraw.ImageDraw, f_col, o_col, w_col: int) -> None:
+        if st == "rect":
+            target_draw.rectangle([left, top, right, bottom], fill=f_col, outline=o_col, width=w_col)
+        elif st == "rounded_rect":
+            rad = int(round(min(bw, bh) * layer.shape_radius))
+            target_draw.rounded_rectangle([left, top, right, bottom], radius=rad, fill=f_col, outline=o_col, width=w_col)
+        elif st == "ellipse":
+            target_draw.ellipse([left, top, right, bottom], fill=f_col, outline=o_col, width=w_col)
+        elif st == "diamond":
+            mx, my = (left + right) / 2.0, (top + bottom) / 2.0
+            target_draw.polygon([(mx, top), (right, my), (mx, bottom), (left, my)], fill=f_col, outline=o_col, width=w_col)
+        elif st == "hexagon":
+            dx = bw * 0.22
+            my = (top + bottom) / 2.0
+            target_draw.polygon(
+                [(left + dx, top), (right - dx, top), (right, my), (right - dx, bottom), (left + dx, bottom), (left, my)],
+                fill=f_col,
+                outline=o_col,
+                width=w_col,
+            )
+
+    if use_grad and layer.shape_fill_hex and layer.shape_gradient_end_hex:
+        mask_im = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        _paint(ImageDraw.Draw(mask_im), mask_fill, None, 0)
+        grad = _make_linear_gradient(
+            bw,
+            bh,
+            _hex_to_rgba(layer.shape_fill_hex, layer.opacity),
+            _hex_to_rgba(layer.shape_gradient_end_hex, layer.opacity),
+            layer.shape_gradient_angle,
         )
-    canvas.alpha_composite(overlay)
+        grad_full = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+        grad_full.paste(grad, (left, top))
+        grad_full.putalpha(mask_im.split()[3])
+        overlay.alpha_composite(grad_full)
+        if outline:
+            _paint(draw, None, outline, sw)
+    else:
+        _paint(draw, fill, outline, sw)
+
+    _apply_shadow_overlay(canvas, overlay, layer, dpi_scale)
 
 
 def _draw_unit_group(canvas: Image.Image, layer: LayerSpec, job_dir: Path, cw: int, ch: int) -> None:

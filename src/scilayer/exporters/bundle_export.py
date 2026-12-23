@@ -70,8 +70,13 @@ def export_canva_bundle(manifest: IllustrationManifest, job_dir: Path, bundle_di
     (bundle_dir / "README_CANVA.md").write_text(readme, encoding="utf-8")
     shutil.copy2(job_dir / "manifest.json", bundle_dir / "manifest.json")
 
+    from scilayer.assets_lib import generate_credits_md
+
+    credits_path = generate_credits_md(manifest, bundle_dir / "CREDITS.md")
+
     return {
         "bundle_dir": str(bundle_dir),
         "png_layers": copied_pngs,
         "svg_vectors": copied_svgs,
+        "credits_md": str(credits_path),
     }

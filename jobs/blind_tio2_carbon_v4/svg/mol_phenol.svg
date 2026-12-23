@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:rdkit="http://www.rdkit.org/xml" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" baseProfile="full" xml:space="preserve" width="760px" height="560px" viewBox="0 0 760 560">
+<!-- END OF HEADER -->
+<path d="M 159.7,415.0 L 213.2,384.2" fill="none" fill-rule="evenodd" stroke="#B81C1C" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 213.2,384.2 L 266.6,353.4" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 266.6,353.4 L 266.7,206.5" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 266.7,206.5 L 394.0,133.1" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 288.7,219.2 L 394.0,158.6" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 394.0,133.1 L 521.2,206.7" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 521.2,206.7 L 575.9,175.2" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 575.9,175.2 L 630.5,143.7" fill="none" fill-rule="evenodd" stroke="#006B53" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 521.2,206.7 L 521.1,353.6" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 499.1,219.4 L 499.0,340.9" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 521.1,353.6 L 393.8,427.0" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 393.8,427.0 L 266.6,353.4" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 393.8,401.5 L 288.6,340.7" fill="none" fill-rule="evenodd" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 266.7,213.8 L 266.7,206.5 L 273.1,202.8" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 387.6,136.8 L 394.0,133.1 L 400.4,136.8" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 521.1,346.3 L 521.1,353.6 L 514.7,357.3" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 400.1,423.3 L 393.8,427.0 L 387.4,423.3" fill="none" stroke="#0F172A" stroke-width="6.8px" stroke-linecap="butt" stroke-linejoin="miter" stroke-opacity="1"/>
+<path d="M 90.1 410.0 L 94.7 410.0 L 94.7 424.4 L 112.1 424.4 L 112.1 410.0 L 116.7 410.0 L 116.7 444.0 L 112.1 444.0 L 112.1 428.3 L 94.7 428.3 L 94.7 444.0 L 90.1 444.0 L 90.1 410.0 " fill="#B81C1C"/>
+<path d="M 123.7 426.9 Q 123.7 418.7, 127.7 414.2 Q 131.8 409.6, 139.3 409.6 Q 146.8 409.6, 150.9 414.2 Q 154.9 418.7, 154.9 426.9 Q 154.9 435.1, 150.8 439.8 Q 146.7 444.5, 139.3 444.5 Q 131.8 444.5, 127.7 439.8 Q 123.7 435.2, 123.7 426.9 M 139.3 440.6 Q 144.5 440.6, 147.3 437.2 Q 150.1 433.7, 150.1 426.9 Q 150.1 420.2, 147.3 416.8 Q 144.5 413.4, 139.3 413.4 Q 134.1 413.4, 131.3 416.8 Q 128.5 420.2, 128.5 426.9 Q 128.5 433.7, 131.3 437.2 Q 134.1 440.6, 139.3 440.6 " fill="#B81C1C"/>
+<path d="M 635.4 134.5 Q 635.4 126.1, 639.3 121.6 Q 643.3 117.2, 650.8 117.2 Q 657.9 117.2, 661.6 122.1 L 658.4 124.7 Q 655.7 121.1, 650.8 121.1 Q 645.7 121.1, 643.0 124.6 Q 640.3 128.0, 640.3 134.5 Q 640.3 141.2, 643.1 144.7 Q 645.9 148.1, 651.4 148.1 Q 655.1 148.1, 659.5 145.9 L 660.8 149.5 Q 659.1 150.6, 656.4 151.3 Q 653.7 152.0, 650.7 152.0 Q 643.3 152.0, 639.3 147.5 Q 635.4 143.0, 635.4 134.5 " fill="#006B53"/>
+<path d="M 665.0 115.1 L 669.5 115.1 L 669.5 151.5 L 665.0 151.5 L 665.0 115.1 " fill="#006B53"/>
+</svg>

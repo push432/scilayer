@@ -1,52 +1,48 @@
 ---
 name: scilayer
 description: >-
-  End-to-end Canva-first layered scientific illustration workflow (v3). Supports
-  non-destructive versioning (snapshot/rollback), optional target journal styling,
-  plane 2D schematics with continuous grouped unit_group bilayers and split F0/F1
-  subunits, AND local headless PyMOL 3D locked-camera per-subunit rendering
-  (render_3d), exporting editable design.pptx and canva_bundle/ for Canva.
+  General domain-agnostic scientific illustration workflow (v4). Takes any scientific
+  prompt or reference image, audits accuracy (pause-on-error) and locks soul targets,
+  reuses & harmonizes open-source CC0/CC-BY assets alongside exact domain libraries
+  (RDKit, ASE, Biotite/Gemmi/Biopython, PyMOL 3D, Matplotlib/SciPy, Nano Banana),
+  enforces hard colorblind-safety (CVD), minimalism & readable contrast, builds
+  Draft 1 locally (.pptx + canva_bundle + CREDITS.md), then polishes Draft 2 in Canva.
 ---
 
-# scilayer v3 Workflow Runbook
+# scilayer v4 Workflow Runbook (Domain-Agnostic)
 
-Honor all global rules in `AGENTS.md`. Run commands via `.venv/bin/scilayer` (or `uv run scilayer`).
+Honor all universal rules in `AGENTS.md`. Never assume a specific domain — adapt cleanly to any scientific subject. Run CLI via `.venv/bin/scilayer`.
 
-## Step 0 — Preservation & Optional Target Journal
-- **Before modifying an existing job:** `.venv/bin/scilayer snapshot <job_id> --label "<reason>"` (or start a fresh `<job_id>`).
-- Check if the user specifies a target journal. Run `.venv/bin/scilayer journals`. For uncached journals, research official figure guidelines via `search_web` and save `jobs/<job_id>/journal_profile.json`.
+## Stage 0 — Scientific Audit, Soul Targets & Journal Profile
+1. Preserve prior work (`scilayer snapshot <job_id>` or fresh `<job_id>`).
+2. Ask/check for target journal (`scilayer journals`; use `search_web` for uncached journals → `journal_profile.json`).
+3. Critically analyze the input prompt or image:
+   - Write a 1-sentence `story_flow` (`entry → transformation → outcome`) + `reading_path`.
+   - Record 2–5 `soul_targets[]` (high-impact invariants that cannot be dropped or distorted).
+   - Check scientific accuracy! If any formula, mechanism, stoichiometry, label, or arrow is wrong/ambiguous (including over-specifying a single compound for a broad chemical class, or depicting a 3D coating as a flat decal instead of wrapping edges), log it in `audit_flags[]` + `scientific_audit.md` and **PAUSE & ASK the user** before generating.
 
-## Step 1 — Initialize Job
-- Prompt job: `.venv/bin/scilayer init <job_id> --prompt "<idea>" --canvas canva_16_9 [--journal nature_reviews]`
-- Image job: `.venv/bin/scilayer init <job_id> --image "<path>" [--canvas ...] [--journal ...]`
+## Stage 1 — Local Draft 1 (Accurate, Harmonized, Accessible)
+1. Initialize: `.venv/bin/scilayer init <job_id> [--prompt ... | --image ...] [--canvas ...] [--journal ...]`.
+2. Reuse before creating: search `.venv/bin/scilayer asset search "<topic>"` (import NIH BioArt Source / SciDraw / SMART / Reactome downloads via `scilayer asset import`; optional `scilayer asset sync-bioicons`).
+3. Route every component to its exact generator:
+   - Molecules → `.venv/bin/scilayer render-mol <job_id> <id> --smiles "..."` (or `--dim 3d` for PyMOL).
+   - Crystals/lattices/nanomaterials → `scilayer.materials` (ASE) → PyMOL `render-3d`.
+   - Proteins/assemblies → `.venv/bin/scilayer inspect-pdb <file>` (`gemmi`/`biotite`) → `.venv/bin/scilayer render-3d`.
+   - Plots/data → `.venv/bin/scilayer render-plot`.
+   - Repeating units → `unit_group` (dense continuous layers + `arc_filter` / `alternate_variants`).
+   - Containers/cards/badges → `vector_shape` (subtle gradients + `shadow: true`).
+   - Unique organic art → Nano Banana (`image-generator`, auto-chroma `#FF00FF`/`#00FF00`, zero text) → `.venv/bin/scilayer clean-alpha --mode chroma --matte-preview`.
+   - Text → live `text_label` with `role` set + OOXML markup (`H^{+}`, `F_{0}–F_{1}`, `**bold**`, `*italic*`).
+4. Harmonize SVGs: `.venv/bin/scilayer harmonize <job_id>`.
+5. Verify hard gates & visuals:
+   ```bash
+   .venv/bin/scilayer qa <job_id>
+   .venv/bin/scilayer cvd-check <job_id>
+   ```
+   Inspect `preview/composite.png`, `preview/cvd_check.png`, and `*_matte.png` via `read_file`. Fix all errors (`SCIENTIFIC_AUDIT_OPEN`, `SOUL_TARGET_BROKEN`, `CVD_CONFLICT`, `TEXT_OVERFLOW`, etc.) before exporting.
+6. Export Draft 1: `.venv/bin/scilayer export <job_id> --targets pptx,bundle` (emits `design.pptx`, `canva_bundle/`, and `CREDITS.md` with licenses + Soul Targets checklist).
 
-## Step 2 — Choose Track & Plan `manifest.json`
-- **Plane 2D / Editorial Track:**
-  - Use `unit_group` (`linear` + `dual_leaflet: true`, `gap_ranges: []`, dense ≥28–30 pairs!) for continuous membranes behind carrier proteins + translucent tail backing band.
-  - Split stacked cylindrical assemblies using `arc_filter: "back"` → central stalk/rotor → `arc_filter: "front"`, and `alternate_variants: true` for alternating lobes (e.g., α₃β₃).
-- **Complex 3D Track (`render_3d`):**
-  - Author `scripts/scene_3d.py` for headless `/usr/bin/pymol -cq` with a **single locked camera matrix (`set_view(...)`)**, `ray_opaque_background=0`, `ray_shadow=0`, exporting one transparent RGBA PNG per subunit/chain.
-  - Try real PDB coordinates first when network/PDB ID is available; fall back cleanly to procedural 3D CGO geometry offline.
-- **Image-Input Breakdown:**
-  - Run `.venv/bin/scilayer decompose <job_id>`. If `FAL_KEY` is absent, use zero-key hybrid mode (`scilayer cutout` for separated islands, or vision planning + per-layer rebuild).
-- Validate & generate guide: `.venv/bin/scilayer validate <job_id> && .venv/bin/scilayer guide <job_id>`.
-
-## Step 3 — Generate Layers Individually
-- **`code_plot`:** `.venv/bin/scilayer render-plot <job_id> <layer_id>`
-- **`vector_svg` / `unit_group`:** `.venv/bin/scilayer render-svg <job_id> <layer_id>` (supports multi-angle unit PNGs directly in `unit_variants[]` too).
-- **`render_3d`:** `.venv/bin/scilayer render-3d <job_id>` (runs PyMOL once per shared scene script, deconvolves edges, updates tight/locked bboxes, and writes `preview/<id>_matte.png`).
-- **`raster_object` (Nano Banana):** invoke `image-generator` with auto-chroma (`#FF00FF` for green/teal/plant/GFP, `#00FF00` otherwise), strictly no text/shadows/frames → `.venv/bin/scilayer clean-alpha <job_id> <layer_id> --source "<path>" --mode chroma`.
-
-## Step 4 — QA & Visual Inspection
-```bash
-.venv/bin/scilayer qa <job_id>
-```
-1. Inspect `preview/composite.png` AND individual subunit/matte PNGs with `read_file`.
-2. Fix any errors (`TEXT_OVERFLOW`, `MISSING_ASSET`, `JOURNAL_MIN_FONT`, etc.) and check warnings (`BILAYER_HOLE_RISK`, `CHROMA_MISMATCH`, `RENDER_3D_ASPECT_MISMATCH`).
-
-## Step 5 — Export & Archive Automatically
-```bash
-.venv/bin/scilayer export <job_id> --targets pptx,bundle
-```
-(Previous `design.pptx` and `canva_bundle/` are automatically backed up to `exports/history/`.)
-Use `.venv/bin/scilayer versions <job_id>` and `.venv/bin/scilayer rollback <job_id> <tag>` whenever you want to restore an earlier state.
+## Stage 2 — Canva Polish (Draft 2)
+1. Upload/import `jobs/<job_id>/exports/design.pptx` into **Canva** using the **Canva MCP plugin** and/or **browser subagent** on `canva.com`.
+2. Inspect Draft 1 in Canva; **actively upgrade weak visual elements** using Canva's **Elements library** or **Canva AI (`generate-image` + `remove-background`)**, refine spacing/arrowheads/layering, and ensure **every `soul_target`** remains clear and intact.
+3. Re-verify single-glance clarity & CVD accessibility visually, export/save Draft 2, and record changes in `jobs/<job_id>/canva_polish_notes.md`.

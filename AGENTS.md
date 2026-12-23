@@ -1,43 +1,42 @@
-# scilayer v3 — Global Instructions (Always On)
+# scilayer v4 — Global Scientific Illustration Rules (Domain-Agnostic, Always On)
 
-These rules govern every scientific illustration job in this project.
+These universal rules govern **every** scientific illustration job regardless of discipline (biology, chemistry, materials, physics, medicine, engineering). **Never hardcode rules for a specific figure type** — reason fresh from first principles for every input.
 
-## Non-Destructive Versioning (CRITICAL)
-- **Never delete or overwrite existing job folders or past exports.**
-- Before major revisions to an existing job, run `scilayer snapshot <job_id> --label <name>` (or create a fresh `<job_id>`).
-- `scilayer export` automatically archives prior `design.pptx`, `canva_bundle/`, and `design.psd` into `exports/history/`.
-- Use `scilayer versions <job_id>` and `scilayer rollback <job_id> <tag>` (auto-takes `auto_before_rollback` safety backup) to revert safely.
+## 1. Non-Destructive Preservation
+- **Never delete or overwrite existing job directories or past exports.**
+- Before major revisions, run `scilayer snapshot <job_id> --label <name>` (or start a new `<job_id>`).
+- `scilayer export` auto-archives prior `design.pptx`, `canva_bundle/`, and `design.psd` into `exports/history/`.
+- Use `scilayer versions` and `scilayer rollback` (auto-creates `auto_before_rollback`) to revert safely.
 
-## Core Architecture
-- **Target editor:** **Canva** (no Adobe CC dependency). Primary pure-Python deliverables:
-  1. `exports/design.pptx` (**Primary Canva import** — native editable shapes, grouped `<p:grpSp>` repeating units, curved/elbow/T-bar arrows, live subscript/superscript text boxes, opacity XML, pixel-aligned 3D subunit PNGs)
-  2. `exports/canva_bundle/` (individual numbered transparent PNGs + SVG 1.1 vectors ≤ 3 MB + `README_CANVA.md`)
-  3. `exports/design.psd` (optional secondary target only when Node.js 20+ and `ag-psd` are installed)
-- **Hardware constraint:** User GPU has **6 GB VRAM**. Never load heavy local diffusion models (such as `Qwen-Image-Layered`) locally. Use lightweight CPU/ONNX tools + local headless **`/usr/bin/pymol`** for crisp ray-traced 3D subunit rendering. Keep `FAL_KEY` cloud decomposition optional (auto-loaded from `.env`).
-- **Single source of truth:** All job state lives in `jobs/<job_id>/manifest.json`. Prefer CLI commands (`add-layer`, `update-layer`, `nudge`, `remove-layer`) over raw JSON editing.
+## 2. Scientific Integrity First (Pause-on-Error) & Locked Soul Targets
+- **Even if the user's prompt or reference image contains a mistake**, do NOT draw wrong science silently.
+- **Class vs. specific molecule fidelity:** Never represent a broad chemical class using repeated copies of one named compound unless the claim specifies an exact molecule/mechanism. Use **2–3 distinct bold RDKit representative motifs** (or a generic R-group scaffold) and label it clearly as a class.
+- **3D surface-wrapping fidelity:** When a coating, shell, membrane, or lattice covers a 3D core, wrap it visibly around the outer silhouette/edges (not as a flat decal floating inside one face).
+- Before generating any asset, perform a **Scientific Integrity Audit** and record `manifest.scientific_contract`:
+  - `story_flow`: 1 crisp sentence explaining `entry → transformation → outcome` (single-glance comprehension).
+  - `reading_path`: `left_to_right | top_to_bottom | radial | dual_panel_compare | cycle`.
+  - `soul_targets[]`: the 2–5 **high-impact scientific invariants** (key bonds, stoichiometries, directions, compartments, causal relationships) that define the soul of the figure and **must survive every polish pass**.
+  - `audit_flags[]`: record any factual error, wrong formula/stoichiometry, impossible geometry, or ambiguity in `jobs/<job_id>/scientific_audit.md` and **PAUSE to ask the user** whether to correct, mark as hypothesis, or override. QA blocks export while any flag remains `open` (`SCIENTIFIC_AUDIT_OPEN`).
 
-## Target Journal / Style Tailoring (Optional)
-- Ask (or check) whether the user targets a specific journal (*Nature*, *Nature Reviews*, *Cell*, *Science*, *eLife*, *ACS Nano*, *PNAS*, or a custom journal).
-- Cached journals load via `scilayer init --journal <key>`. Custom journals save a stub `journal_profile.json` populated via `search_web`.
+## 3. Minimalism, Visual Hierarchy & Universal Colorblind Safety
+- **Single-glance storytelling:** Favor fewer, bolder, cleaner elements with generous open whitespace (`≥ 25%`) and one unmistakable reading path. Trim redundant prose.
+- **High-contrast readable scale:** Assign `TextStyle.role` (`title`, `panel_header`, `heading`, `body`, `caption`, `micro`) so `qa.py` enforces readable canvas-scaled sizes (on a `14 in` wide slide: title `≥ 20 pt`, panel header `≥ 12.5 pt`, heading `≥ 10 pt`, body `≥ 8.8 pt`, caption `≥ 7.5 pt`). Use subtle panel tint gradients and soft drop shadows (`shadow: true`) for depth without clutter.
+- **Hard CVD Gate (ZERO color-only encoding):** Always verify deuteranopia, protanopia, and tritanopia via `scilayer cvd-check` / `qa`. Never encode meaning by color alone — pair color with shape, dash pattern, icon, or label.
 
-## Strict Layer Routing Rules
-1. **Graphs, data plots, curves, heatmaps, error bars** → `kind: "code_plot"`, `generator: "code"` (`transparent=True`).
-2. **Simple geometric boxes, compartments, ellipses, diamonds, hexagons** → `kind: "vector_shape"` (native Canva shapes).
-3. **Repeating symmetric units (lipid bilayers, vesicles, pore rings, F0 c-rings, F1 α/β crowns)** → `kind: "unit_group"`
-   - **Continuous Bilayer Rule:** NEVER punch big empty white gaps (`gap_ranges`) behind opaque transmembrane proteins! Keep `gap_ranges: []` with dense continuous units (≥28–30 pairs for wide membranes) plus a soft translucent hydrophobic backing band behind tails so moving proteins never reveals a hole.
-   - **Real Subunit Splitting Rule:** Never claim a single merged image is a split subunit assembly! Use `arc_filter: "back"` / `"front"` around central stalks (e.g. `f0_c_ring_back` → `gamma_stalk` → `f0_c_ring_front`) and `alternate_variants: true` for alternating lobes (`α`/`β`).
-   - Exported as real grouped `<p:grpSp>` shapes in Canva.
-4. **Complex 3D multi-subunit macromolecules & scenes** → `kind: "render_3d"`, `engine: "pymol"`
-   - Render via headless **`/usr/bin/pymol -cq`** with **one shared locked camera (`set_view(...)`)** and `ray_opaque_background=0`, `ray_shadow=0` (clean compositing without double-darkened shadows!).
-   - Attempt real experimental PDB coordinates when available; fall back cleanly to procedural 3D CGO geometry offline.
-   - Produce **separate aligned transparent RGBA PNGs per subunit/chain** + side-by-side matte QA previews (`*_matte.png`).
-5. **Custom flat vectors, icons, brackets, optics** → `kind: "vector_svg"`, `generator: "antigravity_svg"` (SVG 1.1 Presentation Attributes only).
-6. **Organic asymmetric 2D/2.5D focal illustrations** → `kind: "raster_object"`, `generator: "nano_banana"`
-   - Auto-chroma rule: **`#FF00FF` magenta** for green/teal/emerald/plant/GFP/chloroplast subjects; **`#00FF00` bright green** otherwise (or `#FFFFFF` when safe). Never bake text into raster images.
-7. **Connectors & pathway arrows** → `kind: "callout_leader"` (`straight` | `elbow` | `curve`; `none` | `end` | `start` | `both` | `inhibit`).
-8. **ALL text** → `kind: "text_label"` using live markup (`H^{+}`, `F_{0}–F_{1}`, `CO_{2}`, `**bold**`, `*italic*`).
+## 4. Scientific-Accuracy Routing & Asset Reuse (Zero Reinventing the Wheel)
+Always prefer **exact domain libraries and open-source reusable assets** over approximate hand-drawn placeholders:
+1. **Check `assets_lib/` first** (`scilayer asset search`): reuse cached CC0 / Public Domain / CC-BY vectors (BioIcons, NIAID NIH BioArt Source, Servier Medical Art, SciDraw, Reactome, PhyloPic) to keep figures homogeneous across designs, and auto-credit them in `CREDITS.md`.
+2. **Harmonize every component** (`scilayer harmonize` + shared style tokens): unify fills, strokes, line weights, and studio lighting across mixed sources so nothing looks pasted together.
+3. **Small molecules (2D & 3D)** → **`rdkit`** (`scilayer render-mol` — accurate bond geometry, double bonds, stereochemistry, aromaticity, CPK heteroatoms, optional ETKDGv3 3D conformer SDF for PyMOL).
+4. **Crystals, slabs, lattices, nanomaterials** → **`ase`** (`scilayer.materials` → PyMOL 3D ray-tracing).
+5. **Macromolecules & 3D spatial biology** → **`gemmi` / `biotite` / `biopython`** (`scilayer inspect-pdb`) + headless **`/usr/bin/pymol -cq`** (`render_3d`, single locked camera, `ray_opaque_background=0`, `ray_shadow=0`, tight registered RGBA PNGs).
+6. **Data plots, spectra, curves, heatmaps** → `code_plot` (`matplotlib` / `scipy` / `seaborn`, `transparent=True`).
+7. **Repeating symmetric units** → `unit_group` (continuous dense units behind opaque overlays; `arc_filter: "back"|"front"` + `alternate_variants` for real split assemblies; exported as real grouped `<p:grpSp>` shapes in Canva).
+8. **Simple containers, badges, banners, compartments** → `vector_shape` (native editable Canva shapes with optional gradient & drop shadow).
+9. **Unique organic/editorial focal art** → `raster_object` (**Nano Banana** `image-generator` with auto-chroma: **`#FF00FF`** magenta for green/teal/cyan/plant/GFP subjects, **`#00FF00`** otherwise; NO baked-in text/shadows/frames; edge-only alpha cleanup + `*_matte.png` check).
+10. **ALL text** → `text_label` with live markup (`H^{+}`, `F_{0}–F_{1}`, `CO_{2}`, `**bold**`, `*italic*`).
 
-## Verify Before Export
-1. Run `scilayer doctor` if anything seems missing.
-2. Run `scilayer qa <job_id>` (checks assets, alpha/halos, `BILAYER_HOLE_RISK`, `CHROMA_MISMATCH`, `TEXT_OVERFLOW`, `render_3d` script/aspect/alpha, journal min font/DPI, SVG ≤ 3 MB, PPTX ≤ 1,400 elements).
-3. Visually inspect `preview/composite.png` AND any `*_matte.png` using `read_file`. Fix **only** failing layers.
+## 5. Two-Step Iterative Canva Workflow
+- **Hardware constraint:** User GPU has **6 GB VRAM**. Keep heavy diffusion models cloud-optional (`FAL_KEY` in `.env`); run `rdkit`, `ase`, `biotite`, `gemmi`, `scipy`, `matplotlib`, and `pymol` locally on CPU.
+- **Draft 1 (Local):** Build, harmonize, run `scilayer qa` + `scilayer cvd-check`, inspect `preview/composite.png`, `preview/cvd_check.png`, and any `*_matte.png`, then `scilayer export --targets pptx,bundle`.
+- **Draft 2 (Canva Polish):** Import `exports/design.pptx` into **Canva** using the installed **Canva MCP plugin** and/or **browser subagent** on `canva.com`. **Actively upgrade weak visual elements** using Canva's **Elements library** or **Canva AI (`generate-image` + `remove-background`)** — not just repositioning text — while **re-verifying every `soul_target` in `CREDITS.md`**, and record changes in `canva_polish_notes.md`.

@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 360 320">
+  <!-- Translucent curved CB & VB electronic band arcs inside TiO2 crystal -->
+  <path d="M18,74 Q180,14 342,74 L305,112 Q180,62 55,112 Z" fill="#60A5FA" fill-opacity="0.34" stroke="#3B82F6" stroke-opacity="0.55" stroke-width="2"/>
+  <path d="M18,246 Q180,186 342,246 L305,284 Q180,234 55,284 Z" fill="#60A5FA" fill-opacity="0.34" stroke="#3B82F6" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

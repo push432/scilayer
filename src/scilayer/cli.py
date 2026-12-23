@@ -9,13 +9,17 @@ from typing import Optional
 
 import typer
 
+from scilayer.assets_lib import import_local_asset, search_assets, sync_bioicons_subset
+from scilayer.chem import generate_molecule_3d_sdf, render_molecule_2d, resolve_smiles
 from scilayer.compositor import render_composite
+from scilayer.cvd import check_palette_cvd, render_cvd_check_grid
 from scilayer.decompose import decompose_via_fal, has_cloud_decomposer, register_decomposed_layers
 from scilayer.env import load_env, run_doctor
 from scilayer.exporters.bundle_export import export_canva_bundle
 from scilayer.exporters.pptx_export import export_pptx
 from scilayer.exporters.psd_bridge import export_psd
 from scilayer.guide import render_layout_guide
+from scilayer.harmonizer import harmonize_svg
 from scilayer.image_ops import CleanMode, clean_alpha_file, extract_components
 from scilayer.job import init_job, load_manifest, resolve_job_path, save_manifest
 from scilayer.journal import load_canvas_presets, load_journal_profiles
@@ -27,14 +31,18 @@ from scilayer.renderers import (
     sanitize_svg_for_canva,
     vectorize_png_to_svg,
 )
-from scilayer.schema import BBox, LayerSpec, select_chroma_hex
+from scilayer.schema import BBox, LayerSpec, MoleculeSpec, select_chroma_hex
+from scilayer.structbio import inspect_structure
 from scilayer.versioning import archive_export_dir, archive_export_file, list_versions, rollback_job, snapshot_job
+
+asset_app = typer.Typer(help="Manage reusable local open-source scientific asset library (CC0/PD/CC-BY).")
 
 app = typer.Typer(
     name="scilayer",
-    help="Canva-first layered scientific illustration CLI pipeline (v3).",
+    help="Canva-first layered scientific illustration CLI pipeline (v4).",
     no_args_is_help=True,
 )
+app.add_typer(asset_app, name="asset")
 
 
 def _parse_floats(raw: str, expected: int, label: str) -> tuple[float, ...]:
@@ -537,6 +545,170 @@ def qa(
 
     if not report.passed:
         raise typer.Exit(code=1)
+
+
+@app.command("render-mol")
+def render_mol(
+    job_id: str = typer.Argument(..., help="Job ID or path to job directory."),
+    layer_id: str = typer.Argument(..., help="Target molecule layer ID (or unit_group id)."),
+    smiles: Optional[str] = typer.Option(None, "--smiles", help="Explicit SMILES string."),
+    name: Optional[str] = typer.Option(None, "--name", help="Offline known molecule name (e.g. ibuprofen, naphthalene)."),
+    dim: str = typer.Option("2d", "--dim", help="2d (SVG+PNG) or 3d (ETKDGv3 SDF for PyMOL)."),
+    width_px: int = typer.Option(900, "--width-px"),
+    height_px: int = typer.Option(600, "--height-px"),
+) -> None:
+    """Render a scientifically accurate RDKit 2D SVG+PNG (or 3D SDF) chemical structure."""
+    manifest, job_dir = load_manifest(job_id)
+    layer = manifest.get_layer(layer_id)
+    spec = layer.molecule
+    smi = resolve_smiles(
+        smiles=smiles or (spec.smiles if spec else None),
+        name=name or (spec.name if spec else None),
+    )
+    if dim.lower() == "3d":
+        out_sdf = job_dir / "raw" / f"{layer_id}.sdf"
+        info = generate_molecule_3d_sdf(smi, out_sdf)
+        layer.raw_asset_path = out_sdf.resolve().relative_to(job_dir.resolve()).as_posix()
+        layer.status = "generated"
+        save_manifest(manifest, job_dir)
+        typer.echo(f"Generated 3D SDF '{layer_id}': {info['sdf_path']} ({info['num_atoms']} atoms)")
+        return
+
+    out_svg = job_dir / "svg" / f"{layer_id}.svg"
+    out_png = job_dir / "layers" / f"{layer_id}.png"
+    preserve_cpk = spec.preserve_cpk if spec else True
+    blw = spec.bond_line_width if spec else 2.6
+    info = render_molecule_2d(
+        smi, out_svg, out_png, style=manifest.style, width_px=width_px, height_px=height_px,
+        bond_line_width=blw, preserve_cpk=preserve_cpk,
+    )
+    if layer.kind == "unit_group" and layer.unit_spec:
+        layer.unit_spec.unit_svg_path = out_svg.resolve().relative_to(job_dir.resolve()).as_posix()
+        layer.unit_spec.unit_asset_path = out_png.resolve().relative_to(job_dir.resolve()).as_posix()
+    else:
+        layer.svg_path = out_svg.resolve().relative_to(job_dir.resolve()).as_posix()
+        layer.asset_path = out_png.resolve().relative_to(job_dir.resolve()).as_posix()
+        if layer.molecule is None:
+            layer.molecule = MoleculeSpec(smiles=smi, name=name, dim="2d", preserve_cpk=preserve_cpk, bond_line_width=blw)
+    layer.status = "cleaned"
+    save_manifest(manifest, job_dir)
+    typer.echo(f"Rendered RDKit molecule '{layer_id}' ({info['formula']}): {out_svg.name} + {out_png.name}")
+
+
+@app.command("inspect-pdb")
+def inspect_pdb(
+    path: Path = typer.Argument(..., help="Path to .cif or .pdb structure file."),
+    json_out: bool = typer.Option(False, "--json"),
+) -> None:
+    """Inspect chains, entities, residues, and centers of mass via gemmi."""
+    info = inspect_structure(path)
+    if json_out:
+        typer.echo(json.dumps(info, indent=2))
+        return
+    typer.echo(f"Structure: {info['title']} ({info['num_chains']} chains)")
+    typer.echo("-" * 90)
+    for ch in info["chains"]:  # type: ignore[union-attr]
+        typer.echo(
+            f"  Chain {ch['chain_id']:<3}  atoms={ch['atom_count']:>5}  poly={ch['polymer_residues']:>4}  "
+            f"lig={ch['ligand_residues']:>2}  COM={ch['center_of_mass']}  {ch['entity_name']}"
+        )
+
+
+@app.command("harmonize")
+def harmonize_job(
+    job_id: str = typer.Argument(..., help="Job ID or path to job directory."),
+    stroke_width: Optional[float] = typer.Option(None, "--stroke-width", help="Target normalized stroke width."),
+) -> None:
+    """Harmonize SVG fills & strokes across a job to match manifest.style."""
+    manifest, job_dir = load_manifest(job_id)
+    count = 0
+    for layer in manifest.ordered_layers:
+        if layer.svg_path:
+            sp = resolve_job_path(job_dir, layer.svg_path)
+            if sp.is_file():
+                out_svg, _ = harmonize_svg(
+                    sp.read_text(encoding="utf-8"),
+                    manifest.style,
+                    target_stroke_width=stroke_width,
+                )
+                sp.write_text(out_svg, encoding="utf-8")
+                count += 1
+    typer.echo(f"Harmonized {count} SVG file(s) in '{manifest.job_id}' to palette {manifest.style.palette_hex}.")
+
+
+@app.command("cvd-check")
+def cvd_check(
+    job_id: str = typer.Argument(..., help="Job ID or path to job directory."),
+    json_out: bool = typer.Option(False, "--json"),
+) -> None:
+    """Simulate deuteranopia, protanopia & tritanopia and save preview/cvd_check.png."""
+    manifest, job_dir = load_manifest(job_id)
+    comp = job_dir / "preview" / "composite.png"
+    if not comp.is_file():
+        render_composite(manifest, job_dir, comp, debug_boxes=False)
+    grid_path = render_cvd_check_grid(comp, job_dir / "preview" / "cvd_check.png", palette_hex=manifest.style.palette_hex)
+    rep = check_palette_cvd(manifest.style.palette_hex, exclude_hex=manifest.style.neutral_palette_hex)
+    if json_out:
+        typer.echo(json.dumps({
+            "passed": rep.passed,
+            "semantic_palette": rep.semantic_palette,
+            "conflicts": [c.__dict__ for c in rep.conflicts],
+            "grid_path": str(grid_path),
+        }, indent=2))
+    else:
+        typer.echo(f"CVD grid saved: {grid_path}")
+        typer.echo(f"Semantic colors checked: {rep.semantic_palette}")
+        for c in rep.conflicts:
+            typer.echo(f"  [CONFLICT] {c.condition}: {c.color_a} vs {c.color_b} (ΔE {c.original_de} -> {c.simulated_de})")
+        typer.echo("CVD CHECK PASSED" if rep.passed else "CVD CHECK FAILED")
+    if not rep.passed:
+        raise typer.Exit(code=1)
+
+
+@asset_app.command("search")
+def asset_search(
+    query: str = typer.Argument("", help="Keyword search."),
+    domain: Optional[str] = typer.Option(None, "--domain"),
+    license_filter: Optional[str] = typer.Option(None, "--license"),
+) -> None:
+    """Search the local reusable open-source scientific asset library."""
+    rows = search_assets(query=query, domain=domain, license_filter=license_filter)
+    if not rows:
+        typer.echo("No matching assets found in assets_lib/. Use `scilayer asset import` or `sync-bioicons`.")
+        return
+    for r in rows:
+        typer.echo(f"  {r['id']:<28} [{r['domain']}] {r['license']:<12} {r['source']} — {r['name']}")
+
+
+@asset_app.command("import")
+def asset_import(
+    file: Path = typer.Argument(..., help="Path to local SVG/PNG asset (e.g. from NIH BioArt Source)."),
+    asset_id: str = typer.Option(..., "--id", help="Unique asset ID."),
+    name: str = typer.Option(..., "--name", help="Human-readable name."),
+    domain: str = typer.Option("biology", "--domain"),
+    tags: str = typer.Option("", "--tags"),
+    source: str = typer.Option("NIH BioArt Source", "--source"),
+    license_name: str = typer.Option("Public Domain", "--license"),
+    attribution: str = typer.Option("", "--attribution"),
+    source_url: str = typer.Option("", "--url"),
+) -> None:
+    """Import and sanitize an open-source asset into assets_lib/ for reuse across all jobs."""
+    info = import_local_asset(
+        file, asset_id=asset_id, name=name, domain=domain, tags=tags,
+        source=source, license_name=license_name, attribution=attribution, source_url=source_url,
+    )
+    typer.echo(f"Indexed asset '{info['id']}' ({info['license']}) -> {info['file_path']}")
+
+
+@asset_app.command("sync-bioicons")
+def asset_sync_bioicons(
+    categories: str = typer.Option("Chemistry,Cell_lines,Nucleic_acids", "--categories"),
+    max_per_category: int = typer.Option(10, "--max"),
+) -> None:
+    """Download a curated CC0/CC-BY subset from BioIcons GitHub into assets_lib/."""
+    cats = [c.strip() for c in categories.split(",") if c.strip()]
+    info = sync_bioicons_subset(categories=cats, max_per_category=max_per_category)
+    typer.echo(json.dumps(info, indent=2))
 
 
 @app.command("render-3d")

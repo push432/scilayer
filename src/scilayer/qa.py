@@ -7,8 +7,10 @@ from pathlib import Path
 from typing import Literal
 
 from PIL import Image, ImageDraw
+import numpy as np
 
 from scilayer.compositor import _load_font
+from scilayer.cvd import check_palette_cvd, hex_to_srgb01
 from scilayer.image_ops import analyze_alpha
 from scilayer.job import CANVA_RECOMMENDED_FONTS, resolve_job_path
 from scilayer.renderers import CANVA_MAX_SVG_BYTES
@@ -273,21 +275,24 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
                     )
                 )
             if layer.render_3d and layer.render_3d.trim_to_bbox:
-                resolved_h = layer.render_3d.ray_height or max(
-                    128,
-                    int(round(layer.render_3d.ray_width * manifest.height_in / manifest.width_in)),
-                )
-                ray_aspect = layer.render_3d.ray_width / resolved_h
-                canvas_aspect = manifest.width_in / manifest.height_in
-                if abs(ray_aspect - canvas_aspect) > 0.02:
-                    report.issues.append(
-                        QAIssue(
-                            "warning",
-                            layer.id,
-                            "ASPECT_RATIO_MISMATCH",
-                            f"3D ray aspect ratio ({ray_aspect:.3f}) differs from canvas aspect ratio ({canvas_aspect:.3f}) with trim_to_bbox=True.",
-                        )
+                # Suppress only for compact sub-canvas zoom insets (not full/half-canvas locked scenes)
+                is_small_inset = layer.bbox.w < 0.25 and layer.bbox.h < 0.40
+                if not is_small_inset:
+                    resolved_h = layer.render_3d.ray_height or max(
+                        128,
+                        int(round(layer.render_3d.ray_width * manifest.height_in / manifest.width_in)),
                     )
+                    ray_aspect = layer.render_3d.ray_width / resolved_h
+                    canvas_aspect = manifest.width_in / manifest.height_in
+                    if abs(ray_aspect - canvas_aspect) > 0.02:
+                        report.issues.append(
+                            QAIssue(
+                                "warning",
+                                layer.id,
+                                "ASPECT_RATIO_MISMATCH",
+                                f"3D ray aspect ratio ({ray_aspect:.3f}) differs from canvas aspect ratio ({canvas_aspect:.3f}) with trim_to_bbox=True.",
+                            )
+                        )
 
         # File-backed layers
         element_count += 1
@@ -393,11 +398,112 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
             )
         )
 
+    # --- v4 Universal Scientific Integrity, Soul Targets, CVD & Minimalism Gates ---
+    sc = manifest.scientific_contract
+    if sc is not None:
+        if not sc.story_flow.strip():
+            report.issues.append(
+                QAIssue("warning", "*", "MISSING_STORY_FLOW", "scientific_contract.story_flow is empty; add a 1-sentence entry -> transformation -> outcome summary.")
+            )
+        for flag in sc.audit_flags:
+            if flag.status == "open":
+                report.issues.append(
+                    QAIssue(
+                        "error",
+                        flag.id,
+                        "SCIENTIFIC_AUDIT_OPEN",
+                        f"Unresolved scientific audit flag ({flag.severity}): {flag.description}",
+                    )
+                )
+        layer_map = {l.id: l for l in manifest.layers}
+        for st in sc.soul_targets:
+            if not st.layer_ids:
+                report.issues.append(
+                    QAIssue("error", st.id, "SOUL_TARGET_BROKEN", f"Soul target '{st.id}' lists no layer_ids.")
+                )
+                continue
+            missing_or_hidden = [lid for lid in st.layer_ids if lid not in layer_map or not layer_map[lid].visible]
+            if missing_or_hidden:
+                report.issues.append(
+                    QAIssue(
+                        "error",
+                        st.id,
+                        "SOUL_TARGET_BROKEN",
+                        f"Soul target '{st.id}' references missing or hidden layers: {missing_or_hidden}.",
+                    )
+                )
+
+    # Dynamic role-based text readability floor (scaled to canvas width)
+    width_scale = manifest.width_in / 14.0
+    role_mins = {
+        "title": 20.0 * width_scale,
+        "panel_header": 12.5 * width_scale,
+        "heading": 10.0 * width_scale,
+        "body": 8.8 * width_scale,
+        "caption": 7.5 * width_scale,
+        "micro": 6.0 * width_scale,
+    }
+    total_words = 0
+    for tl in text_layers:
+        total_words += len((tl.text or "").split())
+        ts = tl.text_style
+        if ts and ts.role and ts.font_size_pt < role_mins[ts.role]:
+            report.issues.append(
+                QAIssue(
+                    "warning",
+                    tl.id,
+                    "TEXT_TOO_SMALL",
+                    f"Role '{ts.role}' font ({ts.font_size_pt:.1f} pt) is below recommended minimum ({role_mins[ts.role]:.1f} pt for {manifest.width_in:.1f}\" canvas).",
+                )
+            )
+    if sc is not None and total_words > 190:
+        report.issues.append(
+            QAIssue(
+                "warning",
+                "*",
+                "TEXT_DENSITY_HIGH",
+                f"Figure contains {total_words} words; consider trimming for single-glance clarity.",
+            )
+        )
+
+    # Hard CVD gate when semantic palette conflicts under deuteranopia/protanopia/tritanopia
+    if sc is not None:
+        cvd_rep = check_palette_cvd(manifest.style.palette_hex, exclude_hex=manifest.style.neutral_palette_hex)
+        for c in cvd_rep.conflicts:
+            report.issues.append(
+                QAIssue(
+                    "error",
+                    "*",
+                    "CVD_CONFLICT",
+                    f"Colorblind conflict ({c.condition}): {c.color_a} vs {c.color_b} collapse (ΔE {c.original_de:.3f} -> {c.simulated_de:.3f}). Use Okabe-Ito-safe contrast + redundant shape/label encoding.",
+                )
+            )
+
+    # Whitespace check on rendered composite if available
+    comp_file = job_dir / "preview" / "composite.png"
+    whitespace_pct: float | None = None
+    if comp_file.is_file():
+        arr = np.asarray(Image.open(comp_file).convert("RGB"), dtype=np.float32) / 255.0
+        bg = hex_to_srgb01(manifest.style.bg_color_hex)
+        dist = np.linalg.norm(arr - bg[None, None, :], axis=2)
+        whitespace_pct = round(float(np.mean(dist < 0.08)) * 100.0, 1)
+        if sc is not None and whitespace_pct < 25.0:
+            report.issues.append(
+                QAIssue(
+                    "warning",
+                    "*",
+                    "LOW_WHITESPACE",
+                    f"Only {whitespace_pct:.1f}% open background whitespace (<25%). Consider decluttering for single-glance readability.",
+                )
+            )
+
     report.stats = {
         "total_layers": len(manifest.layers),
         "visible_layers": sum(1 for l in manifest.layers if l.visible),
         "estimated_pptx_elements": element_count,
         "text_labels": len(text_layers),
+        "total_words": total_words,
+        "whitespace_pct": whitespace_pct,
         "error_count": len(report.errors),
         "warning_count": len(report.warnings),
     }

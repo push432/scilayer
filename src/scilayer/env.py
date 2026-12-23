@@ -106,15 +106,25 @@ def run_doctor(root: Optional[Path] = None) -> dict[str, object]:
     fonts = _check_fonts()
     pymol_info = _check_pymol()
 
+    from scilayer.assets_lib import count_assets
+
+    asset_n = count_assets(root)
     checks = [
         ("python", sys.version.split()[0], sys.version_info >= (3, 11)),
         ("project_root", str(proj_root), proj_root.is_dir()),
         ("jobs_dir_writable", str(jobs_dir), os.access(jobs_dir if jobs_dir.exists() else proj_root, os.W_OK)),
         ("dotenv_loaded", str(env_loaded) if env_loaded else "no .env file (using shell env)", True),
         ("libcairo", cairo_lib or "missing", cairo_lib is not None),
+        ("rdkit", "installed" if _has_module("rdkit") else "not installed (optional: .[chem])", True),
+        ("ase", "installed" if _has_module("ase") else "not installed (optional: .[materials])", True),
+        ("scipy", "installed" if _has_module("scipy") else "not installed (optional: .[materials])", True),
+        ("biotite", "installed" if _has_module("biotite") else "not installed (optional: .[structbio])", True),
+        ("gemmi", "installed" if _has_module("gemmi") else "not installed (optional: .[structbio])", True),
+        ("biopython", "installed" if _has_module("Bio") else "not installed (optional: .[structbio])", True),
         ("vtracer", "installed" if _has_module("vtracer") else "not installed (optional: .[vector])", True),
         ("rembg", "installed" if _has_module("rembg") else "not installed (optional: .[rembg])", True),
         ("seaborn", "installed" if _has_module("seaborn") else "not installed (optional: .[plots])", True),
+        ("assets_lib", f"{asset_n} indexed open-source assets", True),
         ("pymol", pymol_info, True),
         ("FAL_KEY", "set (cloud Qwen-Image-Layered enabled)" if os.environ.get("FAL_KEY", "").strip() else "not set (zero-key hybrid mode active)", True),
         ("node_psd_bridge", "ready" if ag_psd_ready else "optional / not installed (PPTX + bundle active)", True),
