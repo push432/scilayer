@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+node_modules/
+*.egg-info/
+dist/
+build/
+jobs/*/preview/_unit_shaded/
+assets_lib/index.sqlite-journal

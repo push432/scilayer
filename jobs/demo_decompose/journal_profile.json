@@ -1,0 +1,13 @@
+{
+  "name": "Cell Press",
+  "key": "cell",
+  "width_1col_in": 3.346,
+  "width_2col_in": 6.85,
+  "min_font_pt": 6.0,
+  "recommended_font": "Arial",
+  "min_dpi": 300,
+  "colorblind_safe": true,
+  "url": null,
+  "source_note": "Cell Press 85mm / 174mm widths, 300 dpi minimum, Arial/Helvetica recommended.",
+  "researched": true
+}

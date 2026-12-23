@@ -1,0 +1,13 @@
+{
+  "name": "Nature Reviews",
+  "key": "nature_reviews",
+  "width_1col_in": 3.504,
+  "width_2col_in": 7.205,
+  "min_font_pt": 6.0,
+  "recommended_font": "Helvetica",
+  "min_dpi": 300,
+  "colorblind_safe": true,
+  "url": null,
+  "source_note": "Editorial review-style aesthetic with high-contrast muted teal/slate/crimson palette.",
+  "researched": true
+}

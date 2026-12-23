@@ -1,0 +1,18 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 120 72">
+  <!-- Reusable teal aromatic micropollutant skeletal molecule stamp -->
+  <g stroke="#1F2937" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Left fused ring -->
+    <polygon points="18,22 36,12 54,22 54,44 36,54 18,44" fill="#6BBFB5"/>
+    <!-- Right fused ring -->
+    <polygon points="54,22 72,12 90,22 90,44 72,54 54,44" fill="#8CD0C8"/>
+    <!-- Substituent bonds -->
+    <line x1="90" y1="22" x2="108" y2="14"/>
+    <circle cx="110" cy="13" r="4.5" fill="#2A9D8F"/>
+    <line x1="18" y1="44" x2="6" y2="52"/>
+  </g>
+  <g stroke="#1F2937" stroke-width="1.8" fill="none" stroke-opacity="0.72">
+    <circle cx="36" cy="33" r="10.5"/>
+    <circle cx="72" cy="33" r="10.5"/>
+  </g>
+</svg>

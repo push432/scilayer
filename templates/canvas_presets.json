@@ -1,0 +1,10 @@
+{
+  "canva_16_9": { "width_in": 13.333, "height_in": 7.5, "dpi": 300, "description": "Canva widescreen presentation (16:9)" },
+  "canva_4_3": { "width_in": 10.0, "height_in": 7.5, "dpi": 300, "description": "Standard slide deck (4:3)" },
+  "a4_landscape": { "width_in": 11.693, "height_in": 8.268, "dpi": 300, "description": "A4 landscape poster / figure sheet" },
+  "a4_portrait": { "width_in": 8.268, "height_in": 11.693, "dpi": 300, "description": "A4 portrait poster / figure sheet" },
+  "nature_1col": { "width_in": 3.504, "height_in": 4.5, "dpi": 300, "description": "Nature single-column width (89 mm)" },
+  "nature_2col": { "width_in": 7.205, "height_in": 5.0, "dpi": 300, "description": "Nature double-column width (183 mm)" },
+  "cell_2col": { "width_in": 6.85, "height_in": 4.8, "dpi": 300, "description": "Cell Press double-column width (174 mm)" },
+  "square_1080": { "width_in": 10.8, "height_in": 10.8, "dpi": 100, "description": "Square social/graphical abstract (1080x1080 px)" }
+}

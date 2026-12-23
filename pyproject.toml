@@ -1,0 +1,38 @@
+[project]
+name = "scilayer"
+version = "0.1.0"
+description = "Canva-first layered scientific illustration CLI pipeline with Antigravity workflow integration."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pillow>=10.3",
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "python-pptx>=1.0",
+    "cairosvg>=2.7",
+    "typer>=0.12",
+    "httpx>=0.27",
+    "lxml>=5.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+vector = ["vtracer>=0.6"]
+rembg = ["rembg>=2.0", "onnxruntime>=1.17"]
+plots = ["seaborn>=0.13"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+scilayer = "scilayer.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scilayer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

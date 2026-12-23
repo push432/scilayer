@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 80 240">
+  <!-- Asymmetric central gamma/epsilon rotor stalk running from F0 center into F1 crown -->
+  <path d="M29,12 L51,12 L48,142 Q50,168 62,188 Q68,200 58,214 L32,214 Q19,200 26,184 Q34,166 32,140 Z" fill="#6D597A" stroke="#1F2937" stroke-width="3.8" stroke-linejoin="round"/>
+  <rect x="34" y="24" width="7" height="122" rx="3.5" fill="#9E89AD" fill-opacity="0.65"/>
+  <ellipse cx="40" cy="212" rx="22" ry="15" fill="#523E60" stroke="#1F2937" stroke-width="3.4"/>
+</svg>

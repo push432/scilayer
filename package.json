@@ -1,0 +1,14 @@
+{
+  "name": "scilayer-psd-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional Node.js PSD compiler for scilayer using ag-psd (install Node 20+ and run npm install).",
+  "scripts": {
+    "build-psd": "node scripts/build_psd.mjs"
+  },
+  "dependencies": {
+    "ag-psd": "^28.0.0",
+    "canvas": "^3.0.0"
+  }
+}
