@@ -121,6 +121,13 @@ def render_molecule_2d(
     }
 
 
+_TRANSITION_METALS = {
+    21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+    39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
+    72, 73, 74, 75, 76, 77, 78, 79, 80,
+}
+
+
 def generate_molecule_3d_sdf(smiles_or_name: str, out_sdf: Path, seed: int = 42) -> dict[str, object]:
     """Generate an ETKDGv3 + MMFF94 optimized 3D conformer SDF file ready for PyMOL."""
     from rdkit import Chem
@@ -131,19 +138,72 @@ def generate_molecule_3d_sdf(smiles_or_name: str, out_sdf: Path, seed: int = 42)
     mol = Chem.MolFromSmiles(smiles)
     if mol is None:
         raise ValueError(f"RDKit could not parse SMILES: '{smiles}'")
+
+    warnings: list[str] = []
+    if any(atom.GetAtomicNum() == 0 for atom in mol.GetAtoms()):
+        return {
+            "smiles": smiles,
+            "num_atoms": mol.GetNumAtoms(),
+            "sdf_path": None,
+            "geometry_confidence": "unsupported_2d_only",
+            "warnings": [
+                "SMILES contains dummy/polymer attachment atoms ('*'); 3D ETKDG embedding skipped. Use render_molecule_2d() instead."
+            ],
+        }
+
+    has_metal = any(atom.GetAtomicNum() in _TRANSITION_METALS for atom in mol.GetAtoms())
+    geometry_confidence = "high"
+    if has_metal:
+        geometry_confidence = "approximate"
+        warnings.append(
+            "Molecule contains transition-metal/organometallic center(s); RDKit UFF/MMFF 3D geometry is approximate. Prefer crystal/DFT coordinates for publication."
+        )
+
     mol = Chem.AddHs(mol)
     params = AllChem.ETKDGv3()
     params.randomSeed = seed
-    status = AllChem.EmbedMolecule(mol, params)
-    if status != 0:
-        raise RuntimeError(f"RDKit ETKDGv3 conformer embedding failed for '{smiles}'.")
     try:
-        AllChem.MMFFOptimizeMolecule(mol)
+        status = AllChem.EmbedMolecule(mol, params)
+    except RuntimeError as exc:
+        return {
+            "smiles": smiles,
+            "num_atoms": mol.GetNumAtoms(),
+            "sdf_path": None,
+            "geometry_confidence": "failed_embedding",
+            "warnings": warnings + [f"RDKit 3D embedding failed: {exc}"],
+        }
+    if status != 0:
+        return {
+            "smiles": smiles,
+            "num_atoms": mol.GetNumAtoms(),
+            "sdf_path": None,
+            "geometry_confidence": "failed_embedding",
+            "warnings": warnings + [f"RDKit ETKDGv3 conformer embedding returned status {status}."],
+        }
+    try:
+        if has_metal:
+            AllChem.UFFOptimizeMolecule(mol)
+        else:
+            res = AllChem.MMFFOptimizeMolecule(mol)
+            if res != 0:
+                AllChem.UFFOptimizeMolecule(mol)
+                geometry_confidence = "approximate"
     except Exception:
-        AllChem.UFFOptimizeMolecule(mol)
+        try:
+            AllChem.UFFOptimizeMolecule(mol)
+            geometry_confidence = "approximate"
+        except Exception as exc:
+            warnings.append(f"Force-field optimization skipped: {exc}")
+            geometry_confidence = "approximate"
 
     out_sdf.parent.mkdir(parents=True, exist_ok=True)
     writer = Chem.SDWriter(str(out_sdf))
     writer.write(mol)
     writer.close()
-    return {"smiles": smiles, "num_atoms": mol.GetNumAtoms(), "sdf_path": str(out_sdf)}
+    return {
+        "smiles": smiles,
+        "num_atoms": mol.GetNumAtoms(),
+        "sdf_path": str(out_sdf),
+        "geometry_confidence": geometry_confidence,
+        "warnings": warnings,
+    }

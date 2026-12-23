@@ -33,6 +33,29 @@ from scilayer.units import resolve_unit_instances
 CANVA_MAX_PPTX_BYTES = 300 * 1024 * 1024
 CANVA_MAX_PPTX_ELEMENTS = 1400
 
+
+def count_pptx_elements(layer: LayerSpec) -> int:
+    """Single source of truth for how many PPTX shapes a LayerSpec emits."""
+    if not layer.visible:
+        return 0
+    if layer.kind == "text_label":
+        return 2 if (layer.text_style and layer.text_style.bg_pill_hex) else 1
+    if layer.kind == "callout_leader":
+        n = 1
+        if layer.leader_style == "curve":
+            if layer.leader_arrow in ("end", "start"):
+                n += 1
+            elif layer.leader_arrow == "both":
+                n += 2
+        if layer.leader_arrow == "inhibit":
+            n += 1
+        return n
+    if layer.kind == "vector_shape":
+        return 1
+    if layer.kind == "unit_group":
+        return len(resolve_unit_instances(layer))
+    return 1
+
 _A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 _R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 _ASVG_NS = "http://schemas.microsoft.com/office/drawing/2016/SVG/main"

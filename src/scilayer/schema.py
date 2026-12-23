@@ -61,7 +61,6 @@ _GREEN_KEYWORDS = (
     "jade",
     "moss",
     "fern",
-    "f0",
 )
 
 

@@ -11,6 +11,7 @@ from typing import Optional
 
 VERSION_DIR_NAME = "versions"
 MANAGED_SUBDIRS = ("raw", "layers", "scripts", "svg", "preview", "exports")
+MANAGED_FILES = ("journal_profile.json", "scientific_audit.md", "canva_polish_notes.md")
 META_FILENAME = "version_meta.json"
 
 _VERSION_TAG_RE = re.compile(r"^v(\d+)(?:_|$)")
@@ -106,9 +107,10 @@ def snapshot_job(job_dir: Path, label: Optional[str] = None) -> dict[str, object
     dest_dir.mkdir(parents=True, exist_ok=False)
 
     shutil.copy2(manifest_path, dest_dir / "manifest.json")
-    journal_path = job_dir / "journal_profile.json"
-    if journal_path.is_file():
-        shutil.copy2(journal_path, dest_dir / "journal_profile.json")
+    for fname in MANAGED_FILES:
+        src_file = job_dir / fname
+        if src_file.is_file():
+            shutil.copy2(src_file, dest_dir / fname)
 
     for sub in MANAGED_SUBDIRS:
         _copy_managed_subdir(job_dir / sub, dest_dir / sub, sub, job_dir)
@@ -209,12 +211,13 @@ def rollback_job(job_dir: Path, version_tag: str) -> dict[str, object]:
 
     shutil.copy2(target_dir / "manifest.json", job_dir / "manifest.json")
 
-    src_journal = target_dir / "journal_profile.json"
-    dest_journal = job_dir / "journal_profile.json"
-    if src_journal.is_file():
-        shutil.copy2(src_journal, dest_journal)
-    elif dest_journal.exists():
-        dest_journal.unlink()
+    for fname in MANAGED_FILES:
+        src_file = target_dir / fname
+        dest_file = job_dir / fname
+        if src_file.is_file():
+            shutil.copy2(src_file, dest_file)
+        elif dest_file.exists():
+            dest_file.unlink()
 
     for sub in MANAGED_SUBDIRS:
         dest_sub = job_dir / sub

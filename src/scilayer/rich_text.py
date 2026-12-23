@@ -75,13 +75,53 @@ def parse_rich_text_line(
                     )
                     i = end + 1
                     continue
-            elif next_ch.isalnum() or next_ch in ("+", "-", "−"):
-                flush()
-                spans.append(
-                    TextSpan(next_ch, bold=bold, italic=italic, script=script_kind)
-                )
-                i += 2
-                continue
+            elif script_kind == "super" and (
+                next_ch.isalnum() or next_ch in ("+", "-", "−")
+            ):
+                # Support signed exponents like s^-1, cm^-2, Ca^2+, SO4^2- when bounded by non-letter
+                j = i + 1
+                if line[j] in ("+", "-", "−"):
+                    j += 1
+                    while j < n and line[j].isdigit():
+                        j += 1
+                elif line[j].isdigit():
+                    while j < n and line[j].isdigit():
+                        j += 1
+                    if j < n and line[j] in ("+", "-", "−"):
+                        j += 1
+                else:
+                    j += 1
+                token = line[i + 1 : j]
+                after = line[j] if j < n else ""
+                if not after or not after.isalpha():
+                    flush()
+                    spans.append(TextSpan(token, bold=bold, italic=italic, script="super"))
+                    i = j
+                    continue
+            elif script_kind == "sub" and (next_ch.isdigit() or (next_ch.isalpha() and (i + 2 >= n or not line[i + 2].isalnum()))):
+                # Only treat unbraced `_x` as subscript when single digit (CO_2) or single trailing letter (E_g).
+                # Preserves multi-char/snake_case identifiers like ATP_synthase_F0, gene_alpha_1, k_cat literally!
+                prev_ok = i > 0 and line[i - 1].isalnum()
+                if prev_ok:
+                    # Scan back over current alphanumeric segment; if immediately preceded by '_', this is snake_case
+                    k = i - 1
+                    while k >= 0 and line[k].isalnum():
+                        k -= 1
+                    if k >= 0 and line[k] == "_":
+                        prev_ok = False
+                if prev_ok and next_ch.isdigit():
+                    j = i + 1
+                    while j < n and line[j].isdigit():
+                        j += 1
+                    flush()
+                    spans.append(TextSpan(line[i + 1 : j], bold=bold, italic=italic, script="sub"))
+                    i = j
+                    continue
+                if prev_ok and next_ch.isalpha() and (i + 2 >= n or not line[i + 2].isalnum()):
+                    flush()
+                    spans.append(TextSpan(next_ch, bold=bold, italic=italic, script="sub"))
+                    i += 2
+                    continue
         buf.append(ch)
         i += 1
 

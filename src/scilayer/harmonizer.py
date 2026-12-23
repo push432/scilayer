@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from lxml import etree
 
@@ -9,12 +11,15 @@ from scilayer.cvd import hex_to_srgb01, oklab_delta_e
 from scilayer.renderers import sanitize_svg_for_canva
 from scilayer.schema import StyleGuide
 
+_RGB_RE = re.compile(r"^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+)?\s*\)$", re.IGNORECASE)
+
 # Standard CPK colors preserved optionally for heteroatoms in chemistry SVGs
 _CPK_PRESERVE = {
     "#FF0000", "#DC2626", "#C93B3B", "#B91C1C",  # O
-    "#0000FF", "#2563EB", "#1D4ED8", "#3050F8",  # N
-    "#1FF01F", "#16A34A",                        # Cl/F
-    "#FFFF30", "#EAB308",                        # S
+    "#0000FF", "#2563EB", "#1D4ED8", "#3050F8", "#004E89", "#0072B2",  # N
+    "#1FF01F", "#16A34A", "#006B54", "#009E73",  # Cl/F
+    "#FFFF30", "#EAB308", "#AD7600",  # S
+    "#D95400", "#EA580C",  # P
 }
 
 
@@ -31,9 +36,16 @@ def _nearest_palette_hex(hex_color: str, palette: list[str]) -> str:
     return best
 
 
-def _is_hex_like(val: str) -> bool:
+def _normalize_color_to_hex(val: str) -> str | None:
     v = val.strip()
-    return v.startswith("#") and len(v) in (4, 7)
+    if v.startswith("#") and len(v) in (4, 7):
+        up = v.upper()
+        return ("#" + "".join(c * 2 for c in up[1:])) if len(up) == 4 else up
+    m = _RGB_RE.match(v)
+    if m:
+        r, g, b = (max(0, min(255, int(m.group(i)))) for i in (1, 2, 3))
+        return f"#{r:02X}{g:02X}{b:02X}"
+    return None
 
 
 def harmonize_svg(
@@ -42,7 +54,7 @@ def harmonize_svg(
     preserve_cpk: bool = True,
     target_stroke_width: float | None = None,
 ) -> tuple[str, list[str]]:
-    """Sanitize and harmonize an SVG's fills & strokes to match manifest.style."""
+    """Sanitize and harmonize an SVG's fills, strokes, and gradient stops to match manifest.style."""
     sanitized, warnings = sanitize_svg_for_canva(svg_text)
     root = etree.fromstring(sanitized.encode("utf-8"))
     palette = [p.upper() for p in style.palette_hex]
@@ -50,22 +62,27 @@ def harmonize_svg(
     for el in root.iter():
         if not isinstance(el.tag, str):
             continue
+        if preserve_cpk and el.get("data-role") == "cpk":
+            continue
+
         fill = el.get("fill")
-        if fill and _is_hex_like(fill):
-            f_up = fill.upper()
-            if len(f_up) == 4:
-                f_up = "#" + "".join(c * 2 for c in f_up[1:])
-            if not (preserve_cpk and f_up in _CPK_PRESERVE):
-                # Keep pure white fills intact for clean highlights/holes
+        if fill:
+            f_up = _normalize_color_to_hex(fill)
+            if f_up and not (preserve_cpk and f_up in _CPK_PRESERVE):
                 if f_up not in ("#FFFFFF", "#FAFAFA", "#F8FAFC"):
                     el.set("fill", _nearest_palette_hex(f_up, palette))
 
+        stop_color = el.get("stop-color")
+        if stop_color:
+            sc_up = _normalize_color_to_hex(stop_color)
+            if sc_up and not (preserve_cpk and sc_up in _CPK_PRESERVE):
+                if sc_up not in ("#FFFFFF", "#FAFAFA", "#F8FAFC"):
+                    el.set("stop-color", _nearest_palette_hex(sc_up, palette))
+
         stroke = el.get("stroke")
-        if stroke and _is_hex_like(stroke):
-            s_up = stroke.upper()
-            if len(s_up) == 4:
-                s_up = "#" + "".join(c * 2 for c in s_up[1:])
-            if not (preserve_cpk and s_up in _CPK_PRESERVE):
+        if stroke:
+            s_up = _normalize_color_to_hex(stroke)
+            if s_up and not (preserve_cpk and s_up in _CPK_PRESERVE):
                 lum = float(np.dot(hex_to_srgb01(s_up), np.array([0.2126, 0.7152, 0.0722])))
                 if lum < 0.45:
                     el.set("stroke", style.stroke_color_hex)

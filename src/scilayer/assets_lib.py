@@ -21,6 +21,8 @@ from scilayer.schema import IllustrationManifest
 
 BIOICONS_INDEX_URL = "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons/icons.json"
 BIOICONS_RAW_BASE = "https://raw.githubusercontent.com/duerrsimon/bioicons/main/static/icons"
+HEALTHICONS_TREE_URL = "https://api.github.com/repos/resolvetosavelives/healthicons/git/trees/main?recursive=1"
+HEALTHICONS_RAW_BASE = "https://raw.githubusercontent.com/resolvetosavelives/healthicons/main"
 
 
 def get_assets_lib_dir(root: Optional[Path] = None) -> Path:
@@ -209,6 +211,110 @@ def sync_bioicons_subset(
     return {"ok": True, "fetched": fetched, "skipped": skipped}
 
 
+def import_directory_assets(
+    src_dir: Path,
+    domain: str = "biology",
+    source: str = "local",
+    license_name: str = "CC0",
+    attribution: str = "",
+    source_url: str = "",
+    root: Optional[Path] = None,
+) -> dict[str, object]:
+    """Bulk-sanitize (SVG) and index a folder of downloaded open-source icons/illustrations."""
+    folder = Path(src_dir).resolve()
+    if not folder.is_dir():
+        raise FileNotFoundError(f"Asset directory not found: {folder}")
+
+    imported = 0
+    skipped = 0
+    for f in sorted(folder.rglob("*")):
+        if not f.is_file() or f.suffix.lower() not in (".svg", ".png"):
+            continue
+        stem = f.stem.lower().replace(" ", "_").replace("-", "_")
+        aid = f"{source.lower().replace(' ', '_')}_{domain.lower()}_{stem}"[:80]
+        try:
+            import_local_asset(
+                f,
+                asset_id=aid,
+                name=f.stem.replace("_", " ").replace("-", " "),
+                domain=domain,
+                tags=f"{domain} {source} {f.parent.name} {f.stem}",
+                source=source,
+                license_name=license_name,
+                attribution=attribution or f"{source} ({license_name})",
+                source_url=source_url,
+                root=root,
+            )
+            imported += 1
+        except Exception:
+            skipped += 1
+    return {"ok": True, "imported": imported, "skipped": skipped, "domain": domain, "source": source}
+
+
+def sync_healthicons_subset(
+    categories: list[str] | None = None,
+    style: str = "filled",
+    max_per_category: int = 12,
+    root: Optional[Path] = None,
+    timeout_s: float = 20.0,
+) -> dict[str, object]:
+    """Fetch a curated CC0 (Public Domain) subset from Health Icons on GitHub."""
+    cats = {c.strip().lower() for c in (categories or ["body", "blood", "medications", "devices", "diagnostics"])}
+    lib_dir = get_assets_lib_dir(root)
+    prefix = f"public/icons/svg/{style}/"
+    fetched = 0
+    skipped = 0
+    counts: dict[str, int] = {}
+    try:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True) as client:
+            resp = client.get(HEALTHICONS_TREE_URL, headers={"Accept": "application/vnd.github+json"})
+            resp.raise_for_status()
+            tree = resp.json().get("tree", [])
+            for node in tree:
+                path_str = str(node.get("path", ""))
+                if not path_str.startswith(prefix) or not path_str.endswith(".svg"):
+                    continue
+                rel = path_str[len(prefix):]
+                parts = rel.split("/")
+                if len(parts) < 2:
+                    continue
+                cat = parts[0].strip().lower()
+                if cat not in cats:
+                    continue
+                if counts.get(cat, 0) >= max_per_category:
+                    continue
+                name = Path(parts[-1]).stem
+                raw_url = f"{HEALTHICONS_RAW_BASE}/{path_str}"
+                try:
+                    dl = client.get(raw_url)
+                    if dl.status_code != 200 or b"<svg" not in dl.content.lower():
+                        skipped += 1
+                        continue
+                    tmp = lib_dir / f".tmp_hi_{cat}_{name}.svg"
+                    tmp.write_bytes(dl.content)
+                    aid = f"healthicons_{cat}_{name}".replace(" ", "_").replace("-", "_")
+                    import_local_asset(
+                        tmp,
+                        asset_id=aid,
+                        name=name.replace("_", " ").replace("-", " "),
+                        domain="clinical",
+                        tags=f"clinical healthicons {cat} {name}",
+                        source="Health Icons",
+                        license_name="CC0",
+                        attribution="Health Icons (CC0 Public Domain)",
+                        source_url=raw_url,
+                        root=root,
+                    )
+                    tmp.unlink(missing_ok=True)
+                    counts[cat] = counts.get(cat, 0) + 1
+                    fetched += 1
+                except Exception:
+                    skipped += 1
+    except Exception as exc:
+        return {"ok": False, "fetched": fetched, "skipped": skipped, "error": str(exc)}
+    return {"ok": True, "fetched": fetched, "skipped": skipped, "categories": counts}
+
+
 def generate_credits_md(manifest: IllustrationManifest, output_path: Path) -> Path:
     """Emit CREDITS.md containing asset licenses, PDB/chem sources, and Soul Targets checklist."""
     lines = [
@@ -239,30 +345,60 @@ def generate_credits_md(manifest: IllustrationManifest, output_path: Path) -> Pa
             for af in sc.audit_flags:
                 lines.append(f"- **`{af.id}` [{af.status.upper()}]:** {af.description} → *{af.proposed_correction}*")
 
-    # Asset attributions
+    # Asset attributions (deduped by asset_id + source + license + attribution so distinct assets never collapse)
     attributions: list[str] = []
     seen_refs: set[str] = set()
+    used_ai_tools: set[str] = set()
+
     for layer in manifest.ordered_layers:
+        if layer.generator in ("nano_banana", "canva_ai", "qwen_cloud"):
+            used_ai_tools.add(layer.generator)
         if layer.asset_ref:
-            key = f"{layer.asset_ref.source}|{layer.asset_ref.license}|{layer.asset_ref.attribution}"
+            aid = layer.asset_ref.asset_id or layer.id
+            key = f"{aid}|{layer.asset_ref.source}|{layer.asset_ref.license}|{layer.asset_ref.attribution}"
             if key not in seen_refs:
                 seen_refs.add(key)
                 url_part = f" ([link]({layer.asset_ref.source_url}))" if layer.asset_ref.source_url else ""
                 attributions.append(
-                    f"- **{layer.asset_ref.source}** — `{layer.asset_ref.license}` — {layer.asset_ref.attribution or layer.name}{url_part}"
+                    f"- **{layer.asset_ref.source}** — `{layer.asset_ref.license}` — `{aid}`: {layer.asset_ref.attribution or layer.name}{url_part}"
                 )
-        if layer.kind == "render_3d" and layer.render_3d and layer.render_3d.pdb_id:
-            pdb = layer.render_3d.pdb_id.upper()
-            key = f"PDB:{pdb}"
-            if key not in seen_refs:
-                seen_refs.add(key)
-                attributions.append(f"- **RCSB PDB:** `{pdb}` (experimental structural coordinates)")
+        if layer.kind == "render_3d" and layer.render_3d:
+            if layer.render_3d.pdb_id:
+                pdb = layer.render_3d.pdb_id.upper()
+                key = f"PDB:{pdb}"
+                if key not in seen_refs:
+                    seen_refs.add(key)
+                    attributions.append(f"- **RCSB PDB:** `{pdb}` (experimental structural coordinates)")
+            elif layer.generator == "ase":
+                key = f"ASE:{layer.id}"
+                if key not in seen_refs:
+                    seen_refs.add(key)
+                    attributions.append(f"- **ASE + PyMOL 3D:** `{layer.id}` ({layer.name})")
         if layer.kind == "molecule" and layer.molecule:
             mol_label = layer.molecule.name or layer.molecule.smiles
-            attributions.append(f"- **RDKit depiction:** `{mol_label}` (generated programmatically from verified SMILES)")
+            key = f"RDKIT:{mol_label}"
+            if key not in seen_refs:
+                seen_refs.add(key)
+                attributions.append(f"- **RDKit depiction:** `{mol_label}` (generated programmatically from verified SMILES)")
+        if layer.kind == "unit_group" and layer.generator == "rdkit" and layer.unit_spec:
+            for v in layer.unit_spec.unit_variants:
+                key = f"RDKIT_VAR:{v.asset_path}"
+                if key not in seen_refs:
+                    seen_refs.add(key)
+                    attributions.append(f"- **RDKit class motif:** `{v.angle_label}` (`{v.asset_path}`)")
 
     lines += ["", "## Asset Sources & Licenses", ""]
-    lines.extend(attributions if attributions else ["- All visual elements generated locally via scilayer code/SVG/PyMOL/Nano Banana."])
+    lines.extend(attributions if attributions else ["- All visual elements generated locally via scilayer code/SVG/PyMOL."])
+    if used_ai_tools:
+        tools_str = ", ".join(sorted(used_ai_tools))
+        lines += [
+            "",
+            "## Generative-AI Disclosure (Journal Submission Template)",
+            "",
+            f"> Visual assets in this figure include components assisted by generative AI ({tools_str}). "
+            "All scientific data, chemical structures (RDKit), atomic coordinates (ASE/PDB), and mechanistic claims "
+            "were independently generated/verified by the authors and are not fabricated by AI.",
+        ]
     lines.append("")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

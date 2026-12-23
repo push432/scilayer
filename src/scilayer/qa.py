@@ -11,6 +11,7 @@ import numpy as np
 
 from scilayer.compositor import _load_font
 from scilayer.cvd import check_palette_cvd, hex_to_srgb01
+from scilayer.exporters.pptx_export import count_pptx_elements
 from scilayer.image_ops import analyze_alpha
 from scilayer.job import CANVA_RECOMMENDED_FONTS, resolve_job_path
 from scilayer.renderers import CANVA_MAX_SVG_BYTES
@@ -45,6 +46,33 @@ class QAReport:
     @property
     def passed(self) -> bool:
         return len(self.errors) == 0
+
+
+_CLASS_PLURAL_KEYWORDS = (
+    "class",
+    "motifs",
+    "pollutants",
+    "micropollutants",
+    "ligands",
+    "species",
+    "derivatives",
+    "analogues",
+    "analogs",
+    "families",
+)
+
+
+def _relative_luminance(hex_color: str) -> float:
+    rgb = hex_to_srgb01(hex_color)
+    lin = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    return float(0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2])
+
+
+def _wcag_contrast_ratio(fg_hex: str, bg_hex: str) -> float:
+    l1 = _relative_luminance(fg_hex)
+    l2 = _relative_luminance(bg_hex)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
 
 
 def _bbox_overlap_ratio(a: BBox, b: BBox) -> float:
@@ -130,7 +158,7 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
             continue
 
         if layer.kind == "text_label":
-            element_count += 2 if (layer.text_style and layer.text_style.bg_pill_hex) else 1
+            element_count += count_pptx_elements(layer)
             text_layers.append(layer)
             font_name = (layer.text_style.font_family if layer.text_style else manifest.style.default_font).lower()
             font_size = layer.text_style.font_size_pt if layer.text_style else 14.0
@@ -152,6 +180,17 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
                         f"Font size {font_size} pt is below {jp.name} minimum ({jp.min_font_pt} pt).",
                     )
                 )
+            elif jp and jp.width_2col_in and manifest.width_in > jp.width_2col_in * 1.05:
+                eff_pt = font_size * (jp.width_2col_in / manifest.width_in)
+                if eff_pt < jp.min_font_pt:
+                    report.issues.append(
+                        QAIssue(
+                            "warning",
+                            layer.id,
+                            "JOURNAL_PRINT_FONT_TOO_SMALL",
+                            f"Font {font_size:.1f} pt on {manifest.width_in:.1f}\" canvas shrinks to {eff_pt:.1f} pt at {jp.name} 2-col ({jp.width_2col_in:.2f}\") width (< {jp.min_font_pt:.1f} pt).",
+                        )
+                    )
             if (
                 layer.bbox.x < 0.005
                 or layer.bbox.y < 0.005
@@ -188,11 +227,11 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
             continue
 
         if layer.kind == "callout_leader":
-            element_count += 2 if layer.leader_arrow == "inhibit" else 1
+            element_count += count_pptx_elements(layer)
             continue
 
         if layer.kind == "vector_shape":
-            element_count += 1
+            element_count += count_pptx_elements(layer)
             continue
 
         if layer.kind == "unit_group":
@@ -224,6 +263,17 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
                             f"Unit asset not found: {spec.unit_asset_path}",
                         )
                     )
+                if layer.generator == "rdkit" and len(spec.unit_variants) <= 1:
+                    low_name = f"{layer.name} {layer.notes or ''}".lower()
+                    if any(kw in low_name for kw in _CLASS_PLURAL_KEYWORDS):
+                        report.issues.append(
+                            QAIssue(
+                                "warning",
+                                layer.id,
+                                "CLASS_OVER_SPECIFICATION",
+                                f"Layer '{layer.id}' describes a plural/generic chemical class using only 1 RDKit motif; add 2-3 distinct representative scaffolds.",
+                            )
+                        )
                 if spec.dual_leaflet and spec.gap_ranges:
                     domain: tuple[float, float] | None = None
                     if spec.mode == "linear":
@@ -466,18 +516,52 @@ def run_qa(manifest: IllustrationManifest, job_dir: Path) -> QAReport:
             )
         )
 
-    # Hard CVD gate when semantic palette conflicts under deuteranopia/protanopia/tritanopia
-    if sc is not None:
-        cvd_rep = check_palette_cvd(manifest.style.palette_hex, exclude_hex=manifest.style.neutral_palette_hex)
-        for c in cvd_rep.conflicts:
+    # WCAG 2.1 contrast check for text labels against pill fill or canvas background
+    for tl in text_layers:
+        ts = tl.text_style
+        fg = ts.color_hex if ts else "#111827"
+        bg = (ts.bg_pill_hex if (ts and ts.bg_pill_hex) else manifest.style.bg_color_hex)
+        # Skip transparent-pill / white-on-dark-banner heuristic when sitting atop a filled vector_shape
+        if not (ts and ts.bg_pill_hex):
+            for sh in manifest.layers:
+                if sh.visible and sh.kind == "vector_shape" and sh.shape_fill_hex and sh.z_index < tl.z_index:
+                    if _bbox_overlap_ratio(tl.bbox, sh.bbox) > 0.65:
+                        bg = sh.shape_fill_hex
+        ratio = _wcag_contrast_ratio(fg, bg)
+        min_ratio = 3.0 if (ts and (ts.font_size_pt >= 18.0 or (ts.bold and ts.font_size_pt >= 14.0))) else 4.5
+        if ratio < min_ratio:
             report.issues.append(
                 QAIssue(
-                    "error",
-                    "*",
-                    "CVD_CONFLICT",
-                    f"Colorblind conflict ({c.condition}): {c.color_a} vs {c.color_b} collapse (ΔE {c.original_de:.3f} -> {c.simulated_de:.3f}). Use Okabe-Ito-safe contrast + redundant shape/label encoding.",
+                    "warning",
+                    tl.id,
+                    "WCAG_CONTRAST_LOW",
+                    f"Text contrast {fg} on {bg} is {ratio:.2f}:1 (< {min_ratio:.1f}:1 WCAG AA).",
                 )
             )
+
+    # Hard CVD gate runs ALWAYS (even if scientific_contract is absent!) across palette AND actual layer colors
+    all_semantic_hex = list(manifest.style.palette_hex)
+    for layer in manifest.layers:
+        if not layer.visible:
+            continue
+        for c in (
+            layer.shape_fill_hex,
+            layer.shape_stroke_hex,
+            layer.leader_color_hex if layer.kind == "callout_leader" else None,
+            layer.text_style.color_hex if layer.text_style else None,
+        ):
+            if c and c not in all_semantic_hex:
+                all_semantic_hex.append(c)
+    cvd_rep = check_palette_cvd(all_semantic_hex, exclude_hex=manifest.style.neutral_palette_hex)
+    for c in cvd_rep.conflicts:
+        report.issues.append(
+            QAIssue(
+                "error",
+                "*",
+                "CVD_CONFLICT",
+                f"Colorblind conflict ({c.condition}): {c.color_a} vs {c.color_b} collapse (ΔE {c.original_de:.3f} -> {c.simulated_de:.3f}). Use Okabe-Ito-safe contrast + redundant shape/label encoding.",
+            )
+        )
 
     # Whitespace check on rendered composite if available
     comp_file = job_dir / "preview" / "composite.png"

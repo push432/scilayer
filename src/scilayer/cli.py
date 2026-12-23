@@ -9,7 +9,13 @@ from typing import Optional
 
 import typer
 
-from scilayer.assets_lib import import_local_asset, search_assets, sync_bioicons_subset
+from scilayer.assets_lib import (
+    import_directory_assets,
+    import_local_asset,
+    search_assets,
+    sync_bioicons_subset,
+    sync_healthicons_subset,
+)
 from scilayer.chem import generate_molecule_3d_sdf, render_molecule_2d, resolve_smiles
 from scilayer.compositor import render_composite
 from scilayer.cvd import check_palette_cvd, render_cvd_check_grid
@@ -261,6 +267,11 @@ def nudge(
             min(1.0, max(0.0, round(layer.leader_to[0] + dx, 4))),
             min(1.0, max(0.0, round(layer.leader_to[1] + dy, 4))),
         )
+        if layer.leader_control is not None:
+            layer.leader_control = (
+                min(1.0, max(0.0, round(layer.leader_control[0] + dx, 4))),
+                min(1.0, max(0.0, round(layer.leader_control[1] + dy, 4))),
+            )
     nx = min(1.0 - 0.001, max(0.0, round(layer.bbox.x + dx, 4)))
     ny = min(1.0 - 0.001, max(0.0, round(layer.bbox.y + dy, 4)))
     nw = min(1.0 - nx, max(0.005, round(layer.bbox.w + dw, 4)))
@@ -711,6 +722,35 @@ def asset_sync_bioicons(
     typer.echo(json.dumps(info, indent=2))
 
 
+@asset_app.command("sync-healthicons")
+def asset_sync_healthicons(
+    categories: str = typer.Option("body,blood,medications,devices,diagnostics", "--categories"),
+    style: str = typer.Option("filled", "--style", help="filled|outline"),
+    max_per_category: int = typer.Option(12, "--max"),
+) -> None:
+    """Download a curated CC0 (Public Domain) subset from Health Icons GitHub into assets_lib/."""
+    cats = [c.strip() for c in categories.split(",") if c.strip()]
+    info = sync_healthicons_subset(categories=cats, style=style, max_per_category=max_per_category)
+    typer.echo(json.dumps(info, indent=2))
+
+
+@asset_app.command("import-dir")
+def asset_import_dir(
+    folder: Path = typer.Argument(..., help="Directory of downloaded SVG/PNG icons (BioArt Source, SciDraw, SwissBioPics, Reactome, etc.)."),
+    domain: str = typer.Option("biology", "--domain"),
+    source: str = typer.Option("NIH BioArt Source", "--source"),
+    license_name: str = typer.Option("Public Domain", "--license"),
+    attribution: str = typer.Option("", "--attribution"),
+    source_url: str = typer.Option("", "--url"),
+) -> None:
+    """Bulk-sanitize and index a local folder of open-source SVG/PNG assets into assets_lib/."""
+    info = import_directory_assets(
+        folder, domain=domain, source=source, license_name=license_name,
+        attribution=attribution, source_url=source_url,
+    )
+    typer.echo(json.dumps(info, indent=2))
+
+
 @app.command("render-3d")
 def render_3d(
     job_id: str = typer.Argument(..., help="Job ID or path to job directory."),
@@ -776,10 +816,13 @@ def rollback(
 @app.command()
 def export(
     job_id: str = typer.Argument(..., help="Job ID or path to job directory."),
-    targets: str = typer.Option("pptx,bundle", "--targets", "-t", help="Comma-separated: pptx,bundle,psd."),
+    targets: str = typer.Option("pptx,bundle", "--targets", "-t", help="Comma-separated: pptx,bundle,psd,pdf,tiff."),
     embed_svg: bool = typer.Option(False, "--embed-svg", help="Opt-in OOXML <a:svgBlip> embedding inside PPTX."),
+    print_dpi: int = typer.Option(600, "--print-dpi", help="DPI for TIFF export (default 600)."),
 ) -> None:
     """Compile editable Canva deliverables from manifest.json (auto-archives previous exports)."""
+    from scilayer.exporters.print_export import export_print_pdf, export_print_tiff
+
     manifest, job_dir = load_manifest(job_id)
     exports_dir = job_dir / "exports"
     exports_dir.mkdir(parents=True, exist_ok=True)
@@ -808,8 +851,22 @@ def export(
                 typer.echo(f"Archived previous PSD: {archived.name}")
             info = export_psd(job_dir, out_psd)
             typer.echo(f"PSD exported:    {info['output_path']} ({info['size_bytes']} bytes)")
+        elif target == "pdf":
+            out_pdf = exports_dir / "figure_print.pdf"
+            archived = archive_export_file(out_pdf)
+            if archived:
+                typer.echo(f"Archived previous PDF: {archived.name}")
+            info = export_print_pdf(manifest, job_dir, out_pdf, dpi=manifest.dpi)
+            typer.echo(f"PDF exported:    {info['output_path']} ({info['dpi']} DPI, {info['size_bytes']} bytes)")
+        elif target == "tiff":
+            out_tiff = exports_dir / f"figure_print_{print_dpi}dpi.tiff"
+            archived = archive_export_file(out_tiff)
+            if archived:
+                typer.echo(f"Archived previous TIFF: {archived.name}")
+            info = export_print_tiff(manifest, job_dir, out_tiff, target_dpi=print_dpi)
+            typer.echo(f"TIFF exported:   {info['output_path']} ({info['width_px']}x{info['height_px']} @ {info['dpi']} DPI, {info['size_bytes']} bytes)")
         else:
-            typer.echo(f"Error: unknown export target '{target}'. Use pptx, bundle, or psd.", err=True)
+            typer.echo(f"Error: unknown export target '{target}'. Use pptx, bundle, psd, pdf, or tiff.", err=True)
             raise typer.Exit(code=1)
 
 
